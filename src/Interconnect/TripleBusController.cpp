@@ -36,17 +36,16 @@ namespace ns3
         {
             if(!service_buffers[i]->empty())
             {
-                // One service message (LLC back-invalidation) per cycle, as on stable (362da56). Before, the front
-                // message of EVERY non-empty buffer was dequeued and only the last one broadcast: back-invalidations
-                // of other LLC banks issued in the same cycle were lost, so their write-backs never completed.
-                message_available = true;
+                // Atomic service broadcast: dequeue this back-invalidation only if
+                // it can be delivered to ALL receivers this cycle; otherwise leave
+                // it queued and retry next cycle. One service message per cycle.
                 msg = service_buffers[i]->at(0);
-                service_buffers[i]->erase(service_buffers[i]->begin());
+                if (broadcast(msg, MessageType::SERVICE_REQUEST))
+                    service_buffers[i]->erase(service_buffers[i]->begin());
+                message_available = true;
                 break;
             }
         }
-
-        if (message_available)
-            broadcast(msg, MessageType::SERVICE_REQUEST);
+        (void)message_available;
     }
 }

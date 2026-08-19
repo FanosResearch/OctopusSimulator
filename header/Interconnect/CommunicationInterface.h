@@ -114,6 +114,18 @@ public:
         this->copy(M2);
         return *this;
     }
+
+    // A demand coherence request from a core/L1: a CPU Load/Store at an L1, or a
+    // GetS/GetM at the LLC (complementary_value 0 = GetS/Load, 1 = GetM/Store). These
+    // arrive on the LOWER interface and carry no data. Service traffic -- data
+    // responses (data != NULL), writebacks (PUTM = 2) and back-invalidations
+    // (INV = 10) -- are NOT demand requests. (From stable 3b723a6, used by the
+    // demand-only backpressure of 362da56.)
+    bool isDemandRequest() const
+    {
+        return source == Source::LOWER_INTERCONNECT && data == NULL &&
+               (complementary_value == 0 || complementary_value == 1);
+    }
 };
 
 class CommunicationInterface
@@ -128,6 +140,12 @@ public:
     virtual void popFrontMessage() = 0;
     virtual bool pushMessage(Message &msg, uint64_t cycle = 0, MessageType type = MessageType::REQUEST) = 0;
     virtual bool pushMessage2RX(Message &msg, MessageType type = MessageType::REQUEST) { return false; }
+
+    // Whether an RX push of this type would succeed (space in the receive buffer)
+    // WITHOUT mutating anything. Used for atomic broadcast: a snoop must be
+    // deliverable to EVERY receiver before it is delivered to any. Default =
+    // always acceptable (unbounded interconnects have no receive bound).
+    virtual bool canAcceptRX(MessageType type = MessageType::REQUEST) { return true; }
 
     virtual bool rollback(uint64_t address, uint64_t mask, Message *out_msg) { return false; }
     
