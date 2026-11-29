@@ -63,7 +63,7 @@ kv("interconnect.link_latency(i)", 2, comment="Garnet link_latency 1 plus the sw
 kv("interconnect.credit_latency(i)", 2)
 kv("interconnect.sa_allocator(s)", "input_first", comment="Garnet SwitchAllocator: input ports first")
 kv("interconnect.arbiter_type(s)", "RRArbiter")
-kv("interconnect.m_clk_period(i)", 100, comment="network at the core clock")
+kv("interconnect.m_clk_period(i)", 50, comment="network at the core clock: the Network steps on every other edge, so 50 gives one tick per 100 ns core cycle (spec s13.1)")
 kv("interconnect.inject_queue_depth(i)", 32)
 kv("interconnect.eject_queue_depth(i)", 32)
 kv("interconnect.buffers_max_size(i)", 32, comment="legacy key (not read by Network)")

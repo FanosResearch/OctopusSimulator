@@ -48,7 +48,10 @@ std::vector<Octopus*> Octopus::instances;
 Octopus::Octopus(const OctopusParams &params) :
     ClockedObject(params),
     system(params.system),
-    tickEvent([this]{ tick(); }, name()),
+    // after the CPU tick of the same edge: a request the CPU sends this
+    // cycle is processed this cycle (Default_Pri ran it first and added one
+    // cycle to every L1 access)
+    tickEvent([this]{ tick(); }, name(), false, Event::CPU_Tick_Pri + 1),
     blockSize(params.system->cacheLineSize()),
     octopusCycleNs(params.octopus_cycle_ns),
     memPort(params.name + ".mem_side", this),

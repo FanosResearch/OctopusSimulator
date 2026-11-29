@@ -88,7 +88,7 @@ interconnect.link_latency(i),2,#Garnet link_latency 1 plus the switch-to-link cy
 interconnect.credit_latency(i),2
 interconnect.sa_allocator(s),input_first,#Garnet SwitchAllocator: input ports first
 interconnect.arbiter_type(s),RRArbiter
-interconnect.m_clk_period(i),100,#network at the core clock
+interconnect.m_clk_period(i),50,#network at the core clock: the Network steps on every other edge, so 50 gives one tick per 100 ns core cycle (spec s13.1)
 interconnect.inject_queue_depth(i),32
 interconnect.eject_queue_depth(i),32
 interconnect.buffers_max_size(i),32,#legacy key (not read by Network)
