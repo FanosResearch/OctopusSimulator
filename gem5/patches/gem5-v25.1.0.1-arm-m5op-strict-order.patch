@@ -1,0 +1,16 @@
+diff --git a/src/arch/arm/mmu.cc b/src/arch/arm/mmu.cc
+index 45db185..d353d3a 100644
+--- a/src/arch/arm/mmu.cc
++++ b/src/arch/arm/mmu.cc
+@@ -298,6 +298,11 @@ MMU::finalizePhysical(const RequestPtr &req,
+     if (m5opRange.contains(paddr)) {
+         uint8_t func;
+         pseudo_inst::decodeAddrOffset(paddr - m5opRange.start(), func);
++        // The accessor reads its arguments from the committed registers, so
++        // the access must not run speculatively: a guest that maps the m5op
++        // page as Normal memory (gem5_bridge) would otherwise let O3 issue it
++        // before the instructions that set x0..x3 commit.
++        req->setFlags(Request::STRICT_ORDER | Request::UNCACHEABLE);
+         req->setLocalAccessor(
+             [func, mode](ThreadContext *tc, PacketPtr pkt) -> Cycles
+             {
