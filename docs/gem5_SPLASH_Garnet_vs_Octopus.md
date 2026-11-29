@@ -1,8 +1,9 @@
 # gem5 Ruby/Garnet against gem5 + Octopus on SPLASH-3
 
-Status: 2026-11-27, pilot done (3 programs, small inputs, 16 cores, 4 configurations), plus the
-`garnet1vc` configuration (Garnet with 1 VC per vnet) and a post-fix FFT check of Octopus (§7, §9.1).
-Octopus branch `network` at 2c37cf53 plus the files listed in §8 for the pilot. gem5 v25.1.0.1 (`c8222cc`).
+Status: 2026-11-29. Full matrix done: 14 programs, small and default inputs, 16 cores, five
+configurations (§7.1). Octopus was rerun after two timing fixes in the gem5 + Octopus setup (§9.6,
+§9.7, commit e7565734); the Ruby and classic runs are unchanged. The pilot (§7.2) predates the fixes.
+Octopus branch `network` at e7565734. gem5 v25.1.0.1 (`c8222cc`).
 Platform: Linux on aarch64, 20 cores shared with other jobs.
 
 Contents
@@ -13,11 +14,11 @@ Contents
 4. Remaining mismatches
 5. How to run
 6. Validation
-7. Pilot results
+7. Results (7.1 full matrix, 7.2 pilot)
 8. Files
 9. Bugs found
 10. How to read the results
-11. Full-matrix estimate
+11. Full-matrix cost
 
 ---
 
@@ -41,7 +42,7 @@ comes from the protocols, the endpoints and the network interfaces, not from a d
 | side | binary | build |
 |---|---|---|
 | Ruby (garnet, simple) | `/home/mohassan/Octopus_transfer/gem5-ruby/build/ARM_MESI2/gem5.opt` | worktree of `c8222cc`, see below |
-| Octopus, classic | `/home/mohassan/Octopus_transfer/gem5-noc/build/ARM/gem5.opt` | gem5 with this tree as EXTRAS (unchanged) |
+| Octopus, classic | `/home/mohassan/Octopus_transfer/gem5-noc/build/ARM/gem5.opt` | gem5 with this tree as EXTRAS; gem5 itself unchanged. Rebuild after a change to `gem5/octopus.cc` (§9.7): `scons EXTRAS=<octopus> build/ARM/gem5.opt -j8`, about 3 minutes |
 
 ```
 git -C /home/mohassan/Octopus_transfer/gem5 worktree add --detach /home/mohassan/Octopus_transfer/gem5-ruby c8222cc
@@ -63,7 +64,7 @@ is not applied: its extra statistic is not needed here.
 |---|---|---|---|
 | cores | 16 O3 (stdlib `SimpleProcessor`), 3 GHz, SE, one thread per core | same | same |
 | L1I, L1D | 32 KiB 8-way each, 64 B lines, LRU | 32 KiB 8-way each, 64 B lines, LRU | 32 KiB 8-way each, LRU |
-| L1 hit | `mandatory_queue_latency` 2: 2 cycles (Sequencer hit histogram mean 2.000) | 2 cycles (LatencyReport L1 Stall 1 + L1 Access 1) | tag 3, data 3 |
+| L1 hit | `mandatory_queue_latency` 2: 2 cycles (Sequencer hit histogram mean 2.000) | 2 cycles (LatencyReport L1 Stall 1 + L1 Access 1); seen from the core also 2 since the bridge ticks after the CPU (§9.7, 3 before) | tag 3, data 3 |
 | L1 outstanding misses | Sequencer `max_outstanding_requests` 16 (I and D together) | `num_mshr` 16 per L1 (I and D separately) | 16 MSHRs per L1 |
 | shared L2 / LLC | 16 banks x 512 KiB 8-way (8 MiB), line-interleaved (bank = line address bits 0-3), LRU | 16 banks x 512 KiB 8-way (8 MiB, set = address bits 10-19, §9.1), `home_interleave_shift 0`, LRU | one 8 MiB 8-way L2 (the same sets as 16 line-interleaved banks of 1024 sets) |
 | L2 data access | `l2_response_latency` 11 | `m_data_access_latency` 10, pipelined, 1 port (LatencyReport L2 Access 11) | tag/data/response 10 |
@@ -78,7 +79,7 @@ is not applied: its extra statistic is not needed here.
 | VCs, buffers | Garnet 4 VCs per vnet (`garnet`) or 1 (`garnet1vc`, `--vcs-per-vnet 1`), `buffers_per_data_vc` 4, `buffers_per_ctrl_vc` 4; SimpleNetwork: no VCs, unbounded buffers, 16 B/cycle per link | 1 VC per class, `vc_depth` 4 (§4) | |
 | allocation | Garnet separable input-first, round robin | `sa_allocator input_first`, `arbiter_type RRArbiter` | |
 | classes | 3 vnets | 3 classes (request, forward, response) | |
-| network clock | core clock (RubySystem in the board clock domain) | core clock (`m_clk_period 100`) | |
+| network clock | core clock (RubySystem in the board clock domain) | core clock: `m_clk_period 50`, since the Network steps on every other edge (§9.6; 100 before, half the core clock) | |
 | prefetchers | none | none | none (`--classic-no-prefetch`) |
 | memory size | 8 GiB | 8 GiB (gem5 DDR4 stores the bytes, MCsim times them) | 8 GiB |
 
@@ -127,7 +128,7 @@ Protocol:
   preset cannot use Garnet's 4 VCs. MESI_Two_Level's vnets are unordered. With one VC, Octopus's
   non-atomic VC reuse still carries a single flow at the link rate (validation §2: 1 VC depth 4
   reaches 1.0 flit/cycle on Octopus against Garnet's 0.5), but under contention packets queue
-  behind each other (radix: 22 cycles of NoC wait per miss, §7). The `garnet1vc` configuration
+  behind each other (radix small: 16 cycles of NoC wait per miss after the fixes, 22 before, §7). The `garnet1vc` configuration
   runs Garnet with 1 VC per vnet, so both networks have the same VC count. MESI_Two_Level needs no
   ordered vnet and XY routing is deadlock-free with one VC, so it runs with 1 VC: FFT, LU and RADIX
   small complete with no deadlock (§7).
@@ -144,7 +145,9 @@ Protocol:
   in M; Ruby performs them in the Sequencer and L1 controller.
 - **Clocking**: the bridge advances Octopus one cycle per gem5 cycle only while some L1 has a request
   outstanding or a port waits (`octopus.cc` `tick`); with every core idle, Octopus traffic that no
-  core waits on (write-backs, memory writes) does not advance. Ruby always runs.
+  core waits on (write-backs, memory writes) does not advance. Ruby always runs. Within a cycle
+  the bridge ticks after the O3 CPU (`CPU_Tick_Pri + 1`, §9.7), so a request the core sends in
+  cycle n is seen by Octopus in cycle n, as Ruby's Sequencer sees it.
 
 Network interfaces:
 
@@ -224,11 +227,103 @@ mt_test is a contention test (its barrier and lock spin), so instruction counts 
 timing; it validates correctness, not performance. Octopus's contended misses are about 40 percent
 slower than Ruby's here.
 
-SPLASH-3: every pilot run (§7) exits with status 0; LU (`TEST PASSED`) and RADIX (`PASSED: All keys
-in place.`) pass their self-checks on all four configurations, and the ROI instruction counts of
-each program agree within 0.3 percent across configurations.
+SPLASH-3, full matrix (§7.1): all 140 runs of the five configurations and the 28 Octopus reruns
+exit with status 0. LU (`TEST PASSED`), RADIX (`PASSED: All keys in place.`) and CHOLESKY (`PASSED`)
+pass their self-checks on every configuration and both sizes. The ROI instruction counts of each
+program agree within 0.3 percent across configurations, except for the OCEAN programs on small
+inputs (up to 1.0 percent) and RADIOSITY (2.5 percent default, 25 percent small): RADIOSITY
+distributes its work through task queues with stealing, so its instruction count follows the
+timing.
 
-## 7. Pilot results
+## 7. Results
+
+### 7.1 Full matrix
+
+14 programs, small and default inputs, 16 threads on 16 cores. Ruby (`garnet`, `garnet1vc`,
+`simple`) and `classic`: `/home/mohassan/Octopus_transfer/runs/gem5_splash_full/results.csv`
+(2026-11-27). Octopus after the fixes of §9.6 and §9.7: `/home/mohassan/Octopus_transfer/runs/gem5_splash_fixed/results.csv`
+(2026-11-29); "octopus before fixes" is the Octopus column of the first file. The tables come from
+`runs/gem5_splash_fixed/summary.py`. Columns as in §7.2: miss latency is the mean over primary L1
+misses. LU, RADIX and CHOLESKY ran with `-t` (checked after the ROI).
+Small inputs. ROI cycles relative to garnet; miss latency in core cycles.
+
+| program | garnet ROI | garnet1vc | simple | octopus before fixes | **octopus** | classic | miss latency garnet | simple | octopus before | **octopus** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| barnes | 17.65 M | 1.035 | 0.897 | 1.269 | **1.003** | 0.771 | 42.7 | 30.1 | 52.4 | **32.1** |
+| cholesky | 2.35 M | 1.064 | 0.946 | 1.193 | **0.977** | 0.896 | 84.9 | 70.8 | 116.6 | **75.3** |
+| fft | 0.30 M | 1.065 | 0.926 | 1.268 | **0.989** | 0.986 | 89.9 | 73.8 | 136.4 | **91.8** |
+| fmm | 12.84 M | 1.013 | 0.953 | 1.188 | **0.983** | 0.900 | 57.7 | 43.5 | 76.8 | **52.1** |
+| lu_contig | 4.25 M | 1.007 | 0.980 | 1.251 | **0.985** | 0.967 | 51.1 | 37.5 | 60.5 | **37.9** |
+| lu_non_contig | 10.34 M | 1.150 | 0.856 | 1.170 | **0.837** | 0.647 | 42.9 | 32.4 | 56.5 | **33.3** |
+| ocean_contig | 11.56 M | 1.090 | 0.816 | 1.317 | **0.897** | 0.835 | 70.3 | 49.5 | 121.4 | **67.5** |
+| ocean_non_contig | 14.24 M | 1.237 | 0.821 | 1.335 | **0.845** | 1.336 | 74.7 | 50.7 | 122.5 | **60.6** |
+| radiosity | 2.75 M | 1.016 | 0.917 | 1.270 | **1.013** | 0.843 | 55.3 | 35.0 | 65.3 | **36.2** |
+| radix | 4.85 M | 1.104 | 0.958 | 1.160 | **1.010** | 1.296 | 95.1 | 70.5 | 166.6 | **93.1** |
+| raytrace | 13.50 M | 1.029 | 0.846 | 1.296 | **0.919** | 0.731 | 43.9 | 30.6 | 54.1 | **32.9** |
+| volrend | 7.24 M | 1.010 | 0.959 | 1.238 | **0.980** | 0.921 | 48.6 | 34.0 | 64.8 | **38.4** |
+| water_nsquared | 6.56 M | 1.013 | 0.979 | 1.260 | **1.054** | 0.962 | 45.2 | 32.9 | 58.0 | **35.4** |
+| water_spatial | 20.13 M | 1.000 | 0.995 | 1.260 | **1.022** | 0.993 | 49.1 | 35.6 | 59.2 | **37.3** |
+| geomean | | **1.058** | **0.916** | **1.247** | **0.963** | **0.918** | | | | |
+
+Default inputs. ROI cycles relative to garnet; miss latency in core cycles.
+
+| program | garnet ROI | garnet1vc | simple | octopus before fixes | **octopus** | classic | miss latency garnet | simple | octopus before | **octopus** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| barnes | 194.60 M | 0.986 | 0.866 | 1.232 | **0.964** | 0.727 | 41.0 | 29.2 | 49.7 | **30.8** |
+| cholesky | 21.84 M | 1.002 | 0.968 | 1.030 | **0.886** | 0.892 | 158.6 | 146.6 | 142.6 | **106.9** |
+| fft | 0.82 M | 1.106 | 0.944 | 1.327 | **1.024** | 1.238 | 100.7 | 86.5 | 213.9 | **145.0** |
+| fmm | 90.15 M | 1.024 | 0.964 | 1.208 | **0.978** | 0.938 | 55.5 | 42.0 | 70.0 | **45.3** |
+| lu_contig | 27.08 M | 1.010 | 0.971 | 1.250 | **0.972** | 0.967 | 44.0 | 32.8 | 49.6 | **32.9** |
+| lu_non_contig | 68.02 M | 1.129 | 0.899 | 1.218 | **0.858** | 0.758 | 41.7 | 32.0 | 55.4 | **32.5** |
+| ocean_contig | 39.79 M | 1.146 | 0.902 | 1.055 | **0.645** | 1.266 | 110.8 | 94.7 | 151.2 | **78.0** |
+| ocean_non_contig | 46.76 M | 1.251 | 0.897 | 1.118 | **0.678** | 1.465 | 101.4 | 79.8 | 148.4 | **72.9** |
+| radiosity | 66.33 M | 1.022 | 0.925 | 1.255 | **0.975** | 0.861 | 46.5 | 30.8 | 57.5 | **33.0** |
+| radix | 27.67 M | 1.014 | 0.987 | 0.910 | **0.725** | 0.991 | 189.1 | 177.2 | 187.7 | **102.0** |
+| raytrace | 31.07 M | 1.037 | 0.887 | 1.259 | **0.923** | 0.801 | 47.7 | 34.7 | 56.2 | **33.6** |
+| volrend | 192.00 M | 1.016 | 0.973 | 1.246 | **0.990** | 0.947 | 45.0 | 31.5 | 62.7 | **36.8** |
+| water_nsquared | 23.41 M | 1.009 | 0.955 | 1.244 | **1.015** | 0.918 | 40.8 | 29.4 | 48.6 | **31.4** |
+| water_spatial | 19.87 M | 1.001 | 0.995 | 1.259 | **1.018** | 0.994 | 44.6 | 32.4 | 52.8 | **34.0** |
+| geomean | | **1.051** | **0.937** | **1.181** | **0.894** | **0.965** | | | | |
+
+Octopus against Garnet, ROI: 0.837 (lu_non_contig) to 1.054 (water_nsquared) on small inputs,
+0.645 (ocean_contig) to 1.024 (fft) on default inputs.
+
+What the full matrix shows:
+
+- The two fixes remove the systematic gap: before them Octopus was 16 to 34 percent slower than
+  Garnet on every small input (geomean 1.247); after them it is within 5 percent of Garnet on 9
+  of the 14 small inputs, 8 to 16 percent faster on 4 (lu_non_contig, ocean_contig,
+  ocean_non_contig, raytrace) and 5.4 percent slower on water_nsquared (geomean 0.963). Octopus's
+  miss latency falls by 25 to 51 percent and now sits next to SimpleNetwork's on the programs with
+  a quiet network (lu_contig small 37.9 against 37.5, radiosity 36.2 against 35.0), below Garnet's,
+  consistent with the 4-cycle interface offset of §4 and Garnet's queueing before flitisation.
+- The Ruby configurations keep their order on every program (simple below garnet, garnet1vc at
+  or above garnet), except barnes default, where garnet1vc is 1.4 percent faster than garnet.
+  Octopus, with 1 VC per class, lies between simple and garnet on 8 of the 14 small inputs, at most
+  5.4 percent above garnet on 5, and below simple on lu_non_contig; in the pilot it was above
+  garnet1vc on all three programs.
+- The large differences are on the memory-bound default inputs: ocean_contig 0.645,
+  ocean_non_contig 0.678, radix 0.725, cholesky 0.886. There Octopus's miss latency is below even
+  SimpleNetwork's (radix 102 against 177, ocean_contig 78 against 95), so the difference is not in
+  the network. The likely source is the memory side, where §3.1 lists what stays different
+  between MCsim and the matched gem5 DDR4 (address mapping, write queue and draining, page policy,
+  refresh, the controllers' front ends); it has not been isolated. These programs were already
+  relatively fast on Octopus before the fixes (radix default 0.910). ocean_non_contig also misses
+  12 to 15 percent less in the L1 on Octopus than on Garnet.
+- fft default is the opposite case: Octopus's miss latency is 44 percent above Garnet's (145
+  against 101; 13.6 cycles of NoC wait per miss), its ROI 2 percent above.
+- The capacity check holds on most programs: Octopus's primary L1 misses are within 5 percent of
+  Garnet's except radiosity small (22 percent more; its instruction count varies with the timing,
+  §6) and ocean_non_contig (12 and 15 percent fewer).
+- NoC wait per miss after the fixes (ROI, LatencyReport): at most 3.3 cycles on BARNES, FMM,
+  LU, RADIOSITY, RAYTRACE, VOLREND and WATER; 4.3 to 16.1 cycles on CHOLESKY, FFT, OCEAN and RADIX
+  (radix small 16.1, the highest).
+
+### 7.2 Pilot (before the fixes)
+
+The pilot ran before the fixes of §9.6 and §9.7: its Octopus rows have the network at half the
+core clock and one extra cycle per L1 access. The Ruby and classic rows stand. With both fixes the
+three pilot programs give Octopus 0.989 (FFT), 0.985 (LU) and 1.010 (RADIX) of Garnet's ROI (§7.1).
 
 Small inputs, 16 threads on 16 cores, six runs in parallel at nice 19 on a loaded host.
 Data: `/home/mohassan/Octopus_transfer/runs/gem5_splash_pilot/results.csv`. Cycles are core
@@ -264,7 +359,7 @@ identical to the pilot's run with the 16x declared banks, and its peak RSS drops
 Octopus per miss (ROI, LatencyReport): fft 8.3 hops and 10.4 cycles of NoC wait, lu_contig 8.3 and
 1.0, radix 7.2 and 22.2 (hops and wait summed over the request's packets).
 
-What the pilot shows:
+What the pilot showed (the Octopus statements are superseded by §7.1 and §9.6, §9.7):
 
 - The matched capacity holds: the four configurations miss in the L1 within 4 percent of each
   other on every program (the 8-line Ruby L1 of §9.4 had 5 times as many misses before the fix).
@@ -292,7 +387,7 @@ What the pilot shows:
 
 ## 8. Files
 
-New (uncommitted) in this tree:
+Added on `network` for this comparison (c6d944e4 and later):
 
 - `configuration/SystemConfigurations/MultiCoreSystem_gem5_mesh_ruby.csv`: the Octopus preset
   (generated, do not edit by hand)
@@ -309,6 +404,12 @@ Modified:
   `--classic-no-prefetch`; the ROI messages print the tick. Defaults unchanged.
 - `gem5/configs/gem5_base_cache_hierarchy.py`: reads the banked presets' `llc_controller[*]` keys
   (§9.2), optional L1/L2 size overrides, optional prefetcher removal (default: prefetchers kept).
+- `gem5/octopus.cc`: the bridge ticks after the CPU (§9.7), for every gem5 + Octopus run.
+- `configuration/SystemConfigurations/MultiCoreSystem_gem5_mesh.csv`: `m_clk_period 50` (§9.6).
+
+Outside the tree (run directories): `runs/gem5_splash_full/launch.py` (the five-configuration
+matrix), `runs/gem5_splash_fixed/launch.py` (the Octopus rerun) and
+`runs/gem5_splash_fixed/summary.py` (the tables of §7.1, from both `results.csv`).
 
 In the gem5-ruby worktree: `build_opts/ARM_MESI_Two_Level` (new) and the patch of §9.5 applied to
 `src/mem/ruby/network/garnet/GarnetNetwork.{hh,cc}` and `flit.cc`.
@@ -377,14 +478,40 @@ multi-threaded program hits it on its first `futex` on a line in transit. The pa
 `GarnetNetwork::functionalRead(pkt)`, which walks the same routers, interfaces and links and asks
 each message with its unmasked `functionalRead(pkt)`. SimpleNetwork has both and needs nothing.
 
+### 9.6 Octopus preset: the network ran at half the core clock (fixed)
+
+`Network::cycleProcess` steps the network on every other clock edge (spec §13.1), so with the cores
+at period 100 the network needs `m_clk_period 50` for one router and link tick per core cycle.
+`MultiCoreSystem_gem5_mesh_ruby` (written by `make_preset.py`) and `MultiCoreSystem_gem5_mesh` had
+100: the network ran at half the core clock, a hop cost 4 core cycles instead of 2 and every link
+carried half its bandwidth. The standalone probe (the preset driven by trace CPUs, unloaded) gave
+32 cycles for a 1-hop LLC hit in S; with 50 it gives 22. Alone, the fix brought FFT small from
+1.268 to 1.089 of Garnet's ROI, LU from 1.251 to 1.223 and RADIX from 1.160 to 1.032. The
+network-only preset (`NetworkOnly.csv`) and the BookSim and Garnet synthetic validations already
+used 50 and are unaffected.
+
+### 9.7 gem5 bridge: the Octopus tick ran before the CPU tick (fixed)
+
+The bridge's `tickEvent` had the default event priority (`Default_Pri`, 0), so on each edge it ran
+before the O3 CPU's tick (`CPU_Tick_Pri`, 50). A request the CPU sent in cycle n reached Octopus in
+cycle n + 1: every L1 access cost one cycle more than in Ruby, where the Sequencer sees the request
+in the cycle it arrives. The bridge's mean L1I latency was 3.02 cycles against Ruby's IFETCH 2.02,
+and LU small spent 37.0 M cycles in `fetch.icacheStallCycles` against 26.1 M on Garnet, about 70
+percent of LU's remaining gap after §9.6. The event now runs at `CPU_Tick_Pri + 1`, after the CPU
+on the same edge. With both fixes FFT, LU and RADIX small give 0.989, 0.985 and 1.010 of Garnet's
+ROI. The bridge's own latency statistics change meaning with the move (its L1D mean on FFT rose
+from 15.5 to 19.0 cycles while the ROI fell), so judge the fix by the ROI. The change applies to
+every gem5 + Octopus run (SE and FS).
+
 ## 10. How to read the results
 
 The four systems differ in protocol details, endpoints, interfaces and (for classic) the whole
 interconnect, so identical cycle counts are not the goal. Compare:
 
 - **Trends across programs**: whether the configurations rank the programs the same way and react
-  to communication the same way (LU quiet, FFT transpose, RADIX all-to-all). In the pilot, Octopus
-  is the slowest on all three and its gap grows with network load.
+  to communication the same way (LU quiet, FFT transpose, RADIX all-to-all). After the fixes of
+  §9.6 and §9.7 Octopus sits next to Garnet on the network-bound programs and well below it on the
+  memory-bound default inputs (§7.1), where the DRAM models differ (§3.1).
 - **Per-request latency**: the hit latency is matched (2 cycles on Octopus and Ruby); the miss
   latency is where the systems differ. Split it with Octopus's LatencyReport stage columns and NoC
   Hops / Wait against Ruby's `m_missMachLatencyHistSeqr` (by responding machine) and Garnet's
@@ -395,9 +522,19 @@ interconnect, so identical cycle counts are not the goal. Compare:
   protocol message counts (unblocks, puts, memory traffic), not efficiency alone.
 - Garnet's packet latency is about 4 cycles above Octopus's for the same path by construction (§4).
 
-## 11. Full-matrix estimate
+## 11. Full-matrix cost
 
-From the pilot wall times (each at about one sixth of the host, with six runs in parallel): per
+Measured. The five-configuration matrix (140 runs, 8 then 11 jobs, 2026-11-27) took 98 h of serial
+gem5 time: Octopus 40.1 h, Garnet 16.3 h, garnet1vc 16.2 h, Simple 14.1 h, classic 11.3 h, about
+11.6 h of wall time plus a rerun of the runs it had left. The Octopus rerun (28 runs, 6 jobs,
+2026-11-28 20:13 to 2026-11-29 07:19, the host shared with up to seven gem5 full-system runs) took
+40.2 h serial and 11.1 h wall: the fixes do not change Octopus's simulation speed. The longest run
+is VOLREND default on Octopus, 10.4 h, which bounds the wall time from below. Peak memory per run:
+Ruby up to 11.7 GB, Octopus up to 6.2 GB (RAYTRACE default), classic up to 4.6 GB. An Octopus
+default-input run writes up to about 110 GB of LatencyReports (VOLREND) before the runner reduces
+and deletes them.
+
+The estimate made from the pilot, kept for reference: from the pilot wall times (each at about one sixth of the host, with six runs in parallel): per
 program the four configurations of a small input cost 163 s (FFT), 813 s (LU) and 873 s (RADIX) of
 serial time, in the ratio Octopus 2.3 : Garnet 1.0 : Simple 0.8 : classic 0.6. The pilot kernels are
 the short programs; the applications (BARNES, FMM, OCEAN, RADIOSITY, RAYTRACE, VOLREND, WATER) are
