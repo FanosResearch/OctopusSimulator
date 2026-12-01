@@ -92,7 +92,10 @@ public:
         }
     }
 
-    void copy(const uint8_t *data, uint16_t size = 64)
+    // Fix: the simulator models a line's data as block_size/8 = 8 bytes (GenericCacheLine::m_data,
+    // MCsimInterface/MainMemoryController responses); the old duplicate Message used 8 as well.
+    // A 64-byte default over-reads every 8-byte buffer passed to the one-argument form.
+    void copy(const uint8_t *data, uint16_t size = 8)
     {
         if (this->data != NULL)
             delete[] this->data;
