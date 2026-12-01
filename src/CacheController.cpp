@@ -380,6 +380,8 @@ namespace ns3
                 {
                     RequestorsQueues::getReqQObj()->getRequestorsQueues()->addRequest(msg->owner, msg->msg_id,1, msg->addr);
                     //RequestorsQueues::getReqQObj()->getRequestorsQueues()->addRequest(msg->owner, msg->msg_id,1);
+                    // CLASP revision (C10/C15): kind for the WCL logger (complementary_value 2 = REPLACE)
+                    RequestorsQueues::getReqQObj()->getRequestorsQueues()->setRequestKind(msg->msg_id, msg->complementary_value == 2 ? 1 : 0);
                     unsigned int orig_core;
                     if(log_enable)
                         cout << "sendBusRequest: add: " << msg->msg_id << " core: " << msg->owner << " size: " << RequestorsQueues::getReqQObj()->getRequestorsQueues()->getRequestorSize(msg->owner) << " type: "<< msg->complementary_value << " 1st: "<< RequestorsQueues::getReqQObj()->getRequestorsQueues()->getRequest(msg->owner,0, &orig_core) << " clk: "<<this->m_cache_cycle << " data "<<(msg->data == NULL)<<" CL "<< msg->addr<<endl;
@@ -445,6 +447,8 @@ namespace ns3
                 if (end_to_end && m_shared_memory_id[0] != 100)
                 {
                     RequestorsQueues::getReqQObj()->getRequestorsQueues()->removeRequest(msg->owner, msg->msg_id);
+                    // CLASP revision (A1): the RES stage of this request completed -> drop inherited priority
+                    RequestorsQueues::getReqQObj()->getRequestorsQueues()->dependencyResolved(msg->msg_id);
                     if(log_enable)
                         cout << "updateCacheLine: remove: " << msg->msg_id << " core: " << msg->owner << " size: " << RequestorsQueues::getReqQObj()->getRequestorsQueues()->getRequestorSize(msg->owner) << " id: "<< this->m_core_id << " to: "<< msg->to.size()<< endl;
                 }
@@ -487,6 +491,10 @@ namespace ns3
             if (end_to_end)
             {
                     RequestorsQueues::getReqQObj()->getRequestorsQueues()->removeRequest(msg->owner, msg->msg_id);
+                    // CLASP revision (A1): data reached the requester's L1, i.e., its RES stage completed
+                    // -> drop inherited priority for its remaining stages (e.g., the LLC write of a P3).
+                    if (m_shared_memory_id[0] != 100)
+                        RequestorsQueues::getReqQObj()->getRequestorsQueues()->dependencyResolved(msg->msg_id);
                     if(log_enable)
                         cout << "writeCacheLineData: remove: " << msg->msg_id << " core: " << msg->owner << " size: " << RequestorsQueues::getReqQObj()->getRequestorsQueues()->getRequestorSize(msg->owner) << " id: "<< this->m_core_id << " to: "<< msg->to.size()<< endl;
             }

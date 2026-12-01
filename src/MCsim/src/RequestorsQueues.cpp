@@ -19,7 +19,9 @@ void RequestorsQueues::setLoggerPath(string path)
 {
 	logger_path = path + "/WCL_logger.csv";
 	file.open(logger_path,ios::out);
-	file << "ReqID,Core,WCLatency,Arrival_Time,Finish_Time" << endl;
+	// CLASP revision (C10/C15): one row per FoQ interval; Kind: 0 demand, 1 L1 write-back, 2 LLC write-back;
+	// Final = 0 for a partial interval (the request temporarily stopped being FoQ, see insertByAge).
+	file << "ReqID,Core,WCLatency,Arrival_Time,Finish_Time,Kind,Addr,Final" << endl;
 }
 
 RequestorsQueues::RequestorsQueues()
@@ -53,6 +55,7 @@ bool RequestorsQueues::addRequest(unsigned int coreID, unsigned int requestID,un
 		//return true;
 		exit(0);
 	}
+	this->reqAddr[requestID] = reqAddr; // CLASP revision: logger
 	if (oldest_requestorsQueues[coreID].size() > 0)
 	{
 		younger_requestorsQueues[coreID].push_back(make_pair(requestID,phase));
@@ -191,78 +194,68 @@ void RequestorsQueues::clearRequests()
 // Remove the served request, completed request, access with core ID
 void RequestorsQueues::removeRequest(unsigned int coreID, unsigned int requestID)
 {
-	bool vector;
-	unsigned int core;
+	bool vector = false;
+	unsigned int core = coreID;
 	int index = isRequestExist(coreID,requestID, &core, &vector);
-
-	if (vector && index > -1) // vector=1 -> is a young request
-	{
-		younger_requestorsQueues[core][index].second--;
-		if (younger_requestorsQueues[core][index].second == 0)
-		{
-			younger_requestorsQueues[core].erase(younger_requestorsQueues[core].begin()+index);
-			requestIndex.erase(requestID);
-			if(pr_promote)
-			{
-				unifyMap.erase(requestID);
-				auto uit = unifyIterMap.find(requestID);
-				if (uit != unifyIterMap.end())
-				{
-					unifyQueue.erase(uit->second);
-					unifyIterMap.erase(uit);
-				}
-			}
-		}
-	}
-	else if (!vector && index > -1)
-	{
-		oldest_requestorsQueues[core][index].second--;
-		if (oldest_requestorsQueues[core][index].second == 0)
-		{
-			oldest_requestorsQueues[core].erase(oldest_requestorsQueues[core].begin()+index);
-			requestIndex.erase(requestID);
-			if(pr_promote)
-			{
-				unifyMap.erase(requestID);
-				auto uit = unifyIterMap.find(requestID);
-				if (uit != unifyIterMap.end())
-				{
-					unifyQueue.erase(uit->second);
-					unifyIterMap.erase(uit);
-				}
-			}
-			if (oldest_requestorsQueues[core].size() == 0)
-			{
-				// Always log and erase WCL_logger for the completed request
-				if (WCL_logger.find(requestID) != WCL_logger.end())
-				{
-					printLogger (core, requestID);
-					WCL_logger.erase(requestID);
-				}
-				RROrder.erase(remove(RROrder.begin(), RROrder.end(), core), RROrder.end());
-				if (younger_requestorsQueues[core].size() > 0)
-				{
-					RROrder.push_back(core); //re-add in RR Queue if there are more standing requests
-					oldest_requestorsQueues[core].push_back(younger_requestorsQueues[core][0]);
-					// Update requestIndex: promoted request is now oldest
-					requestIndex[younger_requestorsQueues[core][0].first] = make_pair(core, false);
-					younger_requestorsQueues[core].erase(younger_requestorsQueues[core].begin());
-					WCL_logger [oldest_requestorsQueues[core][0].first][0] = clock;
-				}
-			}
-		}
-	}
 	if (index == -1)
 	{
 		DEBUG("Error RequestorsQueues: removeRequest: Request is not exist " << requestID << " " << coreID );
+		return;
 	}
-	
+	requestorQueue &q = vector ? younger_requestorsQueues[core] : oldest_requestorsQueues[core];
+	q[index].second--;
+	if (q[index].second != 0)
+		return; // more stages pending (removal count)
+
+	q.erase(q.begin()+index);
+	requestIndex.erase(requestID);
+	if(pr_promote)
+	{
+		unifyMap.erase(requestID);
+		auto uit = unifyIterMap.find(requestID);
+		if (uit != unifyIterMap.end())
+		{
+			unifyQueue.erase(uit->second);
+			unifyIterMap.erase(uit);
+		}
+	}
+	// CLASP revision (C10/C15): log the FoQ interval of every request that was FoQ of its own core
+	// (previously only the request removed last from a FoQ group was logged).
+	if (WCL_logger.find(requestID) != WCL_logger.end())
+	{
+		printLoggerRow(core, requestID, true);
+		WCL_logger.erase(requestID);
+	}
+	// CLASP revision (A1): drop an alias held in another core's FoQ group
+	auto a = aliasIn.find(requestID);
+	if (a != aliasIn.end())
+	{
+		unsigned int pc = a->second;
+		aliasIn.erase(a);
+		if (eraseFromOldest(pc, requestID) && oldest_requestorsQueues[pc].empty() && pc != core)
+			handleOldestEmpty(pc);
+	}
+	promotedFrom.erase(requestID);
+	resolved.erase(requestID);
+	reqKind.erase(requestID);
+	reqAddr.erase(requestID);
+
+	if (!vector && oldest_requestorsQueues[core].empty())
+		handleOldestEmpty(core);
 }
 
 void RequestorsQueues::printLogger (unsigned int coreID, unsigned int requestID)
 {
-	file << requestID << ","<< coreID<< "," << (clock - WCL_logger[requestID][0])<< "," <<WCL_logger[requestID][0] << ","<<clock<< endl;
+	printLoggerRow(coreID, requestID, true);
+}
 
+void RequestorsQueues::printLoggerRow(unsigned int coreID, unsigned int requestID, bool final_row)
+{
+	uint64_t start = WCL_logger[requestID][0];
+	int kind = (reqKind.find(requestID) != reqKind.end()) ? reqKind[requestID] : 0;
+	unsigned int addr = (reqAddr.find(requestID) != reqAddr.end()) ? reqAddr[requestID] : 0;
+	file << requestID << "," << coreID << "," << (clock - start) << "," << start << "," << clock
+	     << "," << kind << "," << addr << "," << (final_row ? 1 : 0) << endl;
 }
 
 void RequestorsQueues::setRemovalCount(unsigned int coreID, unsigned int requestID, unsigned int count)
@@ -330,40 +323,172 @@ unsigned int RequestorsQueues::getRRCore (unsigned int index)
 
 void RequestorsQueues::ifOldest_promote(unsigned int coreID, unsigned int requestID)
 {
-	if(pr_promote)
+	// CLASP revision (A1): priority inheritance (paper: Definition def:inheritPrio).
+	// Called when requestID stalls at the LLC on a line in a transient state. If requestID is the core's
+	// own FoQ request (last entry of the core's FoQ group), every earlier in-flight request to the same line
+	// whose dependency is not yet resolved inherits the FoQ priority of coreID:
+	//  - a non-FoQ request of its own core is moved into coreID's FoQ group (as before);
+	//  - the FoQ request of a core behind coreID in the RR order gets an alias in coreID's FoQ group
+	//    (new: previously such predecessors were not elevated);
+	//  - requests that already inherited, or whose dependency is resolved, are skipped.
+	// Fixed: the original test `younger_req_indx > 0` skipped the oldest non-FoQ request of the other core.
+	if(!pr_promote)
+		return;
+	requestorQueue &grp = oldest_requestorsQueues[coreID];
+	if (grp.empty() || grp.back().first != requestID)
+		return;
+	auto mapIt = unifyMap.find(requestID);
+	if (mapIt == unifyMap.end())
+		return;
+	unsigned int Request_cl = mapIt->second.first;
+
+	for (auto it = unifyQueue.begin(); it != unifyQueue.end(); it++) // requests in their order of arrival
 	{
-		unsigned int Request_cl = 0;
+		unsigned int pred_id = it->first;
+		unsigned int pred_cl = it->second.first;
+		unsigned int pred_core = it->second.second;
+		if (pred_id == requestID) break;
+		if (pred_cl != Request_cl) continue;
+		if (resolved.count(pred_id) || promotedFrom.count(pred_id) || aliasIn.count(pred_id)) continue;
 
-		if (oldest_requestorsQueues[coreID].size()==1 && oldest_requestorsQueues[coreID][0].first == requestID) // oldest request is stalled
+		bool vector = false;
+		unsigned int core = pred_core;
+		int idx = isRequestExist(pred_core, pred_id, &core, &vector);
+		if (idx < 0) continue;
+		if (vector)
 		{
-			// O(1) lookup for stalled request's cache line address
-			auto mapIt = unifyMap.find(requestID);
-			if (mapIt != unifyMap.end())
-			{
-				Request_cl = mapIt->second.first;
-			}
-
-			for (auto it = unifyQueue.begin(); it != unifyQueue.end();it++) //get first request with the same CL but not the same reqID
-			{
-				unsigned int younger_req_core = it->second.second;
-				unsigned int younger_req_id = it->first;
-				unsigned int younger_req_cl = it->second.first;
-				if (younger_req_id==requestID) break;
-				if (younger_req_cl == Request_cl)
-				{	bool vector;
-					unsigned int core;
-					int younger_req_indx = isRequestExist(younger_req_core, younger_req_id, &core, &vector);
-
-					if (vector && younger_req_indx > 0) // this promoted request should be young request
-					{// promote younger request to the oldest request priority, in stall case
-						unsigned int younger_req_removal = younger_requestorsQueues[younger_req_core][younger_req_indx].second;
-						oldest_requestorsQueues[coreID].insert(oldest_requestorsQueues[coreID].end()-1,make_pair(younger_req_id,younger_req_removal));
-						younger_requestorsQueues[younger_req_core].erase(younger_requestorsQueues[younger_req_core].begin()+younger_req_indx);
-						// Update requestIndex: promoted from younger to oldest (in coreID's queue)
-						requestIndex[younger_req_id] = make_pair(coreID, false);
-					}
-				}
-			}
+			pair<unsigned int, unsigned int> entry = younger_requestorsQueues[core][idx];
+			grp.insert(grp.end()-1, entry);
+			younger_requestorsQueues[core].erase(younger_requestorsQueues[core].begin()+idx);
+			requestIndex[pred_id] = make_pair(coreID, false);
+			promotedFrom[pred_id] = core;
+		}
+		else if (core != coreID && rrRank(core) > rrRank(coreID))
+		{
+			grp.insert(grp.end()-1, make_pair(pred_id, 0u)); // alias; the request stays in its own core's group
+			aliasIn[pred_id] = coreID;
 		}
 	}
+}
+
+void RequestorsQueues::dependencyResolved(unsigned int requestID)
+{
+	// CLASP revision (A1): inheritance lasts only until the dependency is resolved, i.e., until the RES
+	// stage of requestID completes; its remaining stages use its own GRROF priority.
+	if(!pr_promote)
+		return;
+	resolved[requestID] = true;
+	auto a = aliasIn.find(requestID);
+	if (a != aliasIn.end())
+	{
+		unsigned int pc = a->second;
+		aliasIn.erase(a);
+		if (eraseFromOldest(pc, requestID) && oldest_requestorsQueues[pc].empty())
+			handleOldestEmpty(pc);
+	}
+	auto p = promotedFrom.find(requestID);
+	if (p != promotedFrom.end())
+	{
+		unsigned int orig = p->second;
+		promotedFrom.erase(p);
+		auto ix = requestIndex.find(requestID);
+		if (ix == requestIndex.end())
+			return; // already completed
+		unsigned int pc = ix->second.first;
+		requestorQueue &grp = oldest_requestorsQueues[pc];
+		for (unsigned int i = 0; i < grp.size(); i++)
+		{
+			if (grp[i].first == requestID)
+			{
+				pair<unsigned int, unsigned int> entry = grp[i];
+				grp.erase(grp.begin()+i);
+				insertByAge(orig, entry);
+				break;
+			}
+		}
+		if (grp.empty())
+			handleOldestEmpty(pc);
+	}
+}
+
+void RequestorsQueues::setRequestKind(unsigned int requestID, int kind)
+{
+	reqKind[requestID] = kind;
+}
+
+void RequestorsQueues::handleOldestEmpty(unsigned int core)
+{
+	// RR rotation (moved out of removeRequest): the core leaves the RR queue and re-enters at the tail
+	// if it still has in-flight requests; its oldest remaining request becomes FoQ.
+	RROrder.erase(remove(RROrder.begin(), RROrder.end(), core), RROrder.end());
+	if (younger_requestorsQueues[core].size() > 0)
+	{
+		RROrder.push_back(core);
+		oldest_requestorsQueues[core].push_back(younger_requestorsQueues[core][0]);
+		requestIndex[younger_requestorsQueues[core][0].first] = make_pair(core, false);
+		younger_requestorsQueues[core].erase(younger_requestorsQueues[core].begin());
+		WCL_logger[oldest_requestorsQueues[core][0].first][0] = clock;
+	}
+}
+
+void RequestorsQueues::insertByAge(unsigned int core, pair<unsigned int, unsigned int> entry)
+{
+	// Re-insert a request whose inherited priority ended into its own core, at its age position
+	// (request IDs increase with arrival time).
+	if(!isCoreExist(core))
+	{
+		younger_requestorsQueues[core] = requestorQueue();
+		oldest_requestorsQueues[core] = requestorQueue();
+	}
+	requestorQueue &old = oldest_requestorsQueues[core];
+	requestorQueue &yng = younger_requestorsQueues[core];
+	if (old.empty())
+	{
+		old.push_back(entry);
+		requestIndex[entry.first] = make_pair(core, false);
+		WCL_logger[entry.first][0] = clock;
+		if(std::find(RROrder.begin(), RROrder.end(), core) == RROrder.end())
+			RROrder.push_back(core);
+		return;
+	}
+	if (entry.first < old.back().first)
+	{
+		// The returning request is older than the core's current FoQ request: by definition it is the FoQ
+		// request again. The displaced one logs a partial FoQ interval and goes back to the younger queue.
+		pair<unsigned int, unsigned int> prev = old.back();
+		if (WCL_logger.find(prev.first) != WCL_logger.end())
+		{
+			printLoggerRow(core, prev.first, false);
+			WCL_logger.erase(prev.first);
+		}
+		old.back() = entry;
+		requestIndex[entry.first] = make_pair(core, false);
+		WCL_logger[entry.first][0] = clock;
+		entry = prev;
+	}
+	auto pos = yng.begin();
+	while (pos != yng.end() && pos->first < entry.first) pos++;
+	yng.insert(pos, entry);
+	requestIndex[entry.first] = make_pair(core, true);
+}
+
+bool RequestorsQueues::eraseFromOldest(unsigned int core, unsigned int requestID)
+{
+	requestorQueue &grp = oldest_requestorsQueues[core];
+	for (unsigned int i = 0; i < grp.size(); i++)
+	{
+		if (grp[i].first == requestID)
+		{
+			grp.erase(grp.begin()+i);
+			return true;
+		}
+	}
+	return false;
+}
+
+int RequestorsQueues::rrRank(unsigned int core)
+{
+	for (unsigned int i = 0; i < RROrder.size(); i++)
+		if (RROrder[i] == core) return (int)i;
+	return (int)RROrder.size();
 }

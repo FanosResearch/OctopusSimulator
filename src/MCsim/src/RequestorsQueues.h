@@ -45,6 +45,17 @@ namespace MCsim
 		bool isCoreExist(unsigned int coreID);	
 
 		void printLogger (unsigned int coreID, unsigned int requestID);
+		// --- CLASP revision (A1): priority inheritance bookkeeping ---
+		unordered_map<unsigned int, unsigned int> promotedFrom; // reqID -> its own core (entry moved into another core's FoQ group)
+		unordered_map<unsigned int, unsigned int> aliasIn;      // reqID -> inheriting core (alias of another core's FoQ request)
+		unordered_map<unsigned int, bool> resolved;             // reqIDs whose dependency was resolved (never re-promoted)
+		unordered_map<unsigned int, unsigned int> reqAddr;      // reqID -> cache-line address (logger)
+		unordered_map<unsigned int, int> reqKind;               // reqID -> 0 demand, 1 L1 write-back, 2 LLC write-back
+		void handleOldestEmpty(unsigned int core);              // RR rotation when a core's FoQ group empties
+		void insertByAge(unsigned int core, pair<unsigned int, unsigned int> entry);
+		bool eraseFromOldest(unsigned int core, unsigned int requestID);
+		int rrRank(unsigned int core);
+		void printLoggerRow(unsigned int coreID, unsigned int requestID, bool final_row);
 
 	public:
 		// check for a request in the buffer
@@ -87,6 +98,11 @@ namespace MCsim
 
 		// if oldest Request promote the younger request
 		void ifOldest_promote(unsigned int coreID, unsigned int requestID);
+		// CLASP revision (A1): the RES stage of requestID completed, so requests depending on it no longer
+		// wait for it; drop any priority it inherited (paper: Definition def:inheritPrio).
+		void dependencyResolved(unsigned int requestID);
+		// CLASP revision (C10/C15): request kind for the WCL logger (0 demand, 1 L1 write-back, 2 LLC write-back)
+		void setRequestKind(unsigned int requestID, int kind);
 
 		// set the logger path
 		void setLoggerPath (string path);

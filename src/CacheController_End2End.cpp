@@ -150,6 +150,10 @@ namespace ns3
                 dirtyFlag = true;
         }
         
+        // CLASP revision (A1): the write-back now holds its data (owner's RES transfer for a P8, or the
+        // read-out for a P7), so requests to the line are served by the WBB -> drop inherited priority.
+        if (end_to_end && m_shared_memory_id[0] == 100)
+            RequestorsQueues::getReqQObj()->getRequestorsQueues()->dependencyResolved(msg->msg_id);
         //msg->owner = (m_owner_of_latest_data > -1) ? m_owner_of_latest_data : this->m_core_id;
         if(m_wb_cores.find (msg->msg_id) != m_wb_cores.end() )
         {
@@ -249,6 +253,11 @@ namespace ns3
                     }
 
                     RequestorsQueues::getReqQObj()->getRequestorsQueues()->addRequest(m_pending_eviction_owner,msg.msg_id,1, msg.addr);
+                    // CLASP revision (A1): LLC write-backs join the arrival order at the LLC controller so that a
+                    // later request to the evicted line can make this write-back inherit its priority (P8 head).
+                    RequestorsQueues::getReqQObj()->getRequestorsQueues()->add2UnifiedQueue(m_pending_eviction_owner, msg.msg_id, msg.addr);
+                    // CLASP revision (C10/C15): kind for the WCL logger
+                    RequestorsQueues::getReqQObj()->getRequestorsQueues()->setRequestKind(msg.msg_id, 2);
                     m_wb_cores [msg.msg_id] = m_pending_eviction_owner;
                     m_wb_address[msg.addr] = msg.msg_id;
                     if(log_enable)

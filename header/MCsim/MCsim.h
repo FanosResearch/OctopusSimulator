@@ -29,6 +29,8 @@ namespace MCsim
 			void updateReqLogger(unsigned int requestID, int type);
 
 			void ifOldest_promote(unsigned int coreID, unsigned int requestID);
+			void dependencyResolved(unsigned int requestID);
+			void setRequestKind(unsigned int requestID, int kind);
 			void setLoggerPath(string path);
 
 			enum class Latency_type : int {
