@@ -492,3 +492,30 @@ int RequestorsQueues::rrRank(unsigned int core)
 		if (RROrder[i] == core) return (int)i;
 	return (int)RROrder.size();
 }
+
+bool RequestorsQueues::getPriority(unsigned int requestID, unsigned int *rank, unsigned int *slot)
+{
+	auto ix = requestIndex.find(requestID);
+	if (ix == requestIndex.end())
+		return false;
+	unsigned int core = ix->second.first;
+	bool isYounger = ix->second.second;
+	unsigned int r = (unsigned int)rrRank(core);
+	unsigned int s = 0;
+	if (isYounger)
+	{
+		requestorQueue &q = younger_requestorsQueues[core];
+		for (unsigned int i = 0; i < q.size(); i++)
+			if (q[i].first == requestID) { s = i + 1; break; }
+	}
+	// in a FoQ group (own FoQ or inherited): slot 0
+	auto a = aliasIn.find(requestID);
+	if (a != aliasIn.end())
+	{
+		unsigned int ar = (unsigned int)rrRank(a->second);
+		if (s > 0 || ar < r) { r = ar; s = 0; }
+	}
+	*rank = r;
+	*slot = s;
+	return true;
+}

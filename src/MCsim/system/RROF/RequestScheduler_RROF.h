@@ -4,6 +4,8 @@
 #include "../../src/RequestScheduler.h"
 #include "../../src/RequestorsQueues.h"
 #include <map>
+#include <cstdlib>
+#include <iostream>
 
 using namespace std;
 namespace MCsim
@@ -25,6 +27,11 @@ namespace MCsim
 		map<unsigned int, bool> bankFlag;
 		bool stopFlag = true;
 		unsigned int orig_core;
+		// CLASP revision (A3): row-table value before each scheduled request, to undo it on preemption
+		// (kept per bank: only the request currently occupying a bank can be preempted)
+		struct PrevRow { uint64_t reqID; bool had; unsigned long row; unsigned int rank; unsigned int bank; };
+		map<unsigned int, PrevRow> prevRow;
+		uint64_t preemptions = 0;
 
 
 
@@ -32,6 +39,10 @@ namespace MCsim
 		RequestScheduler_RROF(std::vector<RequestQueue *> &requestQueues, std::vector<CommandQueue *> &commandQueues, const std::map<unsigned int, bool> &requestorTable, RequestorsQueues & requestorsqueues) : RequestScheduler(requestQueues, commandQueues, requestorTable)
 		{
 			requestorsQueues = &requestorsqueues;
+		}
+		~RequestScheduler_RROF()
+		{
+			std::cerr << "CLASP: RROF bank preemptions: " << preemptions << std::endl;
 		}
 
 		void requestSchedule()
@@ -60,6 +71,57 @@ namespace MCsim
 				}	
 			}
 			
+			// CLASP revision (A3): preemption, as in the GRROF MC of ECRTS'23. A FoQ request (slot 0, own or
+			// inherited) whose bank is occupied by a lower-priority request that has not issued its CAS takes the
+			// bank: the occupant's pending commands are dropped and it is rescheduled later. If the occupant had
+			// already issued its ACT, its row stays open and the timing checker enforces tRAS before the PRE of the
+			// FoQ request; otherwise the scheduler's row table is restored to the row actually open in the bank.
+			for (unsigned int it = 0; it != requestorsNum; it++)
+			{
+				requestorId = requestorsQueues->getRRCore(it);
+				if (requestorsQueues->getRequestorSize(requestorId) == 0)
+					continue;
+				requestId = requestorsQueues->getRequest(requestorId, 0, &orig_core);
+				Request *hp = getRequestFromRequestQueues();
+				if (!requestFound || hp == NULL)
+					continue;
+				unsigned int b = hp->bank;
+				if (bankFlag[b] || commandQueue[b]->getSize(true) == 0)
+					continue;
+				BusPacket *front = commandQueue[b]->checkCommand(true, 0);
+				uint64_t occ = front->reqID;
+				if (occ == hp->reqID)
+					continue;
+				unsigned int occRank = 0, occSlot = 0;
+				bool known = requestorsQueues->getPriority((unsigned int)occ, &occRank, &occSlot);
+				if (known && occSlot == 0 && occRank <= it)
+					continue; // occupant has higher or equal priority
+				bool actPending = false;
+				for (unsigned int k = 0; k < commandQueue[b]->getSize(true); k++)
+				{
+					BusPacket *c = commandQueue[b]->checkCommand(true, k);
+					if (c->busPacketType == ACT)
+						actPending = true;
+				}
+				uint64_t occRequestor = front->requestorID;
+				for (unsigned int k = 0; k < commandQueue[b]->getSize(true); k++)
+					delete commandQueue[b]->checkCommand(true, k); // never issued: not referenced elsewhere
+				commandQueue[b]->clearQueue(true);
+				auto pr = prevRow.find(b);
+				if (actPending && pr != prevRow.end() && pr->second.reqID == occ)
+				{
+					if (pr->second.had)
+						bankTable[pr->second.rank][pr->second.bank] = pr->second.row;
+					else
+						bankTable[pr->second.rank].erase(pr->second.bank);
+				}
+				requestQueue[0]->resetScheduledFlag((unsigned int)occRequestor, occ);
+				bankFlag[b] = true;
+				preemptions++;
+				if (std::getenv("CLASP_DEBUG"))
+					std::cerr << "CLASP preempt: bank " << b << " occupant " << occ << " (rank " << occRank << ", slot " << occSlot << (known ? "" : ", untracked") << (actPending ? ", ACT pending" : ", ACT issued") << ") by FoQ " << hp->reqID << " (rank " << it << ")" << std::endl;
+			}
+
 			while(loopFlag)
 			{	
 				for (unsigned int it=0; it != requestorsNum; it++) //iterate on RR queue, taking the oldest request from each requestor
@@ -76,6 +138,11 @@ namespace MCsim
 							{	
 								if (isSchedulable(scheduledRequest, isRowHit(scheduledRequest)))
 								{
+									{ // CLASP revision (A3): remember the row-table entry this request overwrites
+										unsigned int rr = scheduledRequest->addressMap[Rank], bb = scheduledRequest->addressMap[Bank];
+										bool had = bankTable.count(rr) && bankTable[rr].count(bb);
+										prevRow[scheduledRequest->bank] = PrevRow{scheduledRequest->reqID, had, had ? bankTable[rr][bb] : 0, rr, bb};
+									}
 									updateRowTable(scheduledRequest->addressMap[Rank], scheduledRequest->addressMap[Bank], scheduledRequest->row); // Update the open row table for the device
 									updateRowTable(scheduledRequest->rank, scheduledRequest->bank, scheduledRequest->row);
 									//requestQueue[requestBank]->removeRequest();

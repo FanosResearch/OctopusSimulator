@@ -10,3 +10,5 @@ __pycache__
 
 Rename_results.sh
 Run_testcases.sh
+run_*/
+zz_*/

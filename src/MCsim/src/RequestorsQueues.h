@@ -103,6 +103,9 @@ namespace MCsim
 		void dependencyResolved(unsigned int requestID);
 		// CLASP revision (C10/C15): request kind for the WCL logger (0 demand, 1 L1 write-back, 2 LLC write-back)
 		void setRequestKind(unsigned int requestID, int kind);
+		// CLASP revision (A3, MC preemption): GRROF priority of a request as (RR rank of the core whose FoQ group
+		// or queue holds it, slot: 0 = FoQ group). Returns false if the request is not tracked (lowest priority).
+		bool getPriority(unsigned int requestID, unsigned int *rank, unsigned int *slot);
 
 		// set the logger path
 		void setLoggerPath (string path);
