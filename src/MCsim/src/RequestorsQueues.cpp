@@ -38,7 +38,7 @@ RequestorsQueues::~RequestorsQueues()
 }
 
 // insert request in global queues
-bool RequestorsQueues::addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase, unsigned int reqAddr)
+bool RequestorsQueues::addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase, uint64_t reqAddr)
 {
 	if(!isCoreExist(coreID))
 	{
@@ -70,7 +70,7 @@ bool RequestorsQueues::addRequest(unsigned int coreID, unsigned int requestID,un
 	return true;
 }
 
-bool RequestorsQueues::add2UnifiedQueue(unsigned int coreID, unsigned int requestID, unsigned int reqAddr)
+bool RequestorsQueues::add2UnifiedQueue(unsigned int coreID, unsigned int requestID, uint64_t reqAddr)
 {
 	if(pr_promote)
 	{
@@ -253,7 +253,7 @@ void RequestorsQueues::printLoggerRow(unsigned int coreID, unsigned int requestI
 {
 	uint64_t start = WCL_logger[requestID][0];
 	int kind = (reqKind.find(requestID) != reqKind.end()) ? reqKind[requestID] : 0;
-	unsigned int addr = (reqAddr.find(requestID) != reqAddr.end()) ? reqAddr[requestID] : 0;
+	uint64_t addr = (reqAddr.find(requestID) != reqAddr.end()) ? reqAddr[requestID] : 0;
 	file << requestID << "," << coreID << "," << (clock - start) << "," << start << "," << clock
 	     << "," << kind << "," << addr << "," << (final_row ? 1 : 0) << endl;
 }
@@ -340,12 +340,12 @@ void RequestorsQueues::ifOldest_promote(unsigned int coreID, unsigned int reques
 	auto mapIt = unifyMap.find(requestID);
 	if (mapIt == unifyMap.end())
 		return;
-	unsigned int Request_cl = mapIt->second.first;
+	uint64_t Request_cl = mapIt->second.first;
 
 	for (auto it = unifyQueue.begin(); it != unifyQueue.end(); it++) // requests in their order of arrival
 	{
 		unsigned int pred_id = it->first;
-		unsigned int pred_cl = it->second.first;
+		uint64_t pred_cl = it->second.first;
 		unsigned int pred_core = it->second.second;
 		if (pred_id == requestID) break;
 		if (pred_cl != Request_cl) continue;

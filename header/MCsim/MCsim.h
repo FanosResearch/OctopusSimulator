@@ -12,9 +12,9 @@ namespace MCsim
 	class RequestorsQueues
 	{
 		public:
-			bool addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase, unsigned int reqAddr);
+			bool addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase, uint64_t reqAddr);
 			//bool addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase);
-			bool add2UnifiedQueue(unsigned int coreID, unsigned int requestID, unsigned int reqAddr);
+			bool add2UnifiedQueue(unsigned int coreID, unsigned int requestID, uint64_t reqAddr);
 			unsigned int getRequest(unsigned int coreID, unsigned int slot, unsigned int *orig_coreID);
 			void removeRequest(unsigned int coreID, unsigned int requestID);
 			int isRequestExist(unsigned int coreID, unsigned int requestID, unsigned int *core, bool *vector);

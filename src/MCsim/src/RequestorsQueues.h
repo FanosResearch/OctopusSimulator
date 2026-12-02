@@ -26,10 +26,10 @@ namespace MCsim
 		map< unsigned int, requestorQueue > oldest_requestorsQueues;
 		vector <unsigned int> RROrder; // RR order <cores ID>
 
-		typedef pair<unsigned int, pair<unsigned int,unsigned int>> unifyEntry; // <reqID, <CL address, CoreID>>
+		typedef pair<unsigned int, pair<uint64_t,unsigned int>> unifyEntry; // <reqID, <CL address, CoreID>>
 		list<unifyEntry> unifyQueue; // ordered by bus appearance — O(1) insert/erase
 		unordered_map<unsigned int, list<unifyEntry>::iterator> unifyIterMap; // reqID → list iterator for O(1) removal
-		unordered_map<unsigned int, pair<unsigned int,unsigned int>> unifyMap; // reqID → (addr, coreID) — O(1) lookup
+		unordered_map<unsigned int, pair<uint64_t,unsigned int>> unifyMap; // reqID → (addr, coreID) — O(1) lookup
 		unordered_map<unsigned int, pair<unsigned int, bool>> requestIndex; // reqID → (coreID, isYounger) — O(1) existence check
 
 		//static int n = 9;// 0arrival_time, 1req_bus, 2resp_bus1, 3LLC_access1, 4LLC_DRAM_bus, 5DRAM_access, 6LLC_access2, 7resp_bus2, 8smax
@@ -49,7 +49,7 @@ namespace MCsim
 		unordered_map<unsigned int, unsigned int> promotedFrom; // reqID -> its own core (entry moved into another core's FoQ group)
 		unordered_map<unsigned int, unsigned int> aliasIn;      // reqID -> inheriting core (alias of another core's FoQ request)
 		unordered_map<unsigned int, bool> resolved;             // reqIDs whose dependency was resolved (never re-promoted)
-		unordered_map<unsigned int, unsigned int> reqAddr;      // reqID -> cache-line address (logger)
+		unordered_map<unsigned int, uint64_t> reqAddr;          // reqID -> cache-line address (logger)
 		unordered_map<unsigned int, int> reqKind;               // reqID -> 0 demand, 1 L1 write-back, 2 LLC write-back
 		void handleOldestEmpty(unsigned int core);              // RR rotation when a core's FoQ group empties
 		void insertByAge(unsigned int core, pair<unsigned int, unsigned int> entry);
@@ -69,11 +69,11 @@ namespace MCsim
 		void updateReqLogger(unsigned int requestID, int type);
 
 		// insert request in the requestors queues
-		bool addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase, unsigned int reqAddr);
+		bool addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase, uint64_t reqAddr);
 		//bool addRequest(unsigned int coreID, unsigned int requestID,unsigned int phase);
 
 		// push request to the unified queue with their appearance order on request bus
-		bool add2UnifiedQueue(unsigned int coreID, unsigned int requestID, unsigned int reqAddr);
+		bool add2UnifiedQueue(unsigned int coreID, unsigned int requestID, uint64_t reqAddr);
 
 		// get a request ID from a certain slot
 		unsigned int getRequest(unsigned int coreID, unsigned int slot, unsigned int *orig_coreID);
