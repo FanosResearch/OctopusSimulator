@@ -118,7 +118,7 @@ bash scripts/check_environment.sh
 ```
 
 It prints one line per component and finishes with a short simulation whose result
-is fixed: **15364 requests, worst-case DRAM latency 377 cycles**. The simulator is
+is fixed: **15364 requests, worst-case DRAM latency 116 cycles**. The simulator is
 deterministic and platform-independent, so those numbers are an equality check, not
 a smoke test — a mismatch means a stale build, an edited configuration, or a bug.
 It also catches the one portability trap in the tree: a working copy checked out on

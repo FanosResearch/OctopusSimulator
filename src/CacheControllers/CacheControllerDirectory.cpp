@@ -81,6 +81,7 @@ namespace octopus
         GenericCacheLine cache_line;
         m_data_handler->readCacheLine(msg->addr, &cache_line);
         msg->copy(cache_line.m_data);
+        msg->dirty = msg->dirty || cache_line.dirty;
     
         // Message should not be deleted as it's shared with another controller action
     }

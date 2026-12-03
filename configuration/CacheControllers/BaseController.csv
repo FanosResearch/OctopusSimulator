@@ -5,3 +5,4 @@ processing_queue_size(i),64,,#If size is -1 the queue will grow indefinitely
 protocol_type(s),SNOOP_MSI,,#Type should be written similar to the names in ProtocolType enum in Protocols/Protocols.h
 fsm_filename(s),MSI_splitBus_snooping,,#Name should match the name of the file in Protocols_FSM directory
 perfect_llc(i),0,,#1 = this controller never issues to memory above it (every access hits, no DRAM). Set only on llc_controller.
+writeback_dirty_only(i),1,,#1 (default) = write a line back to memory only when it is dirty (a CPU Store, or data marked dirty by the cache that sent it); 0 = every eviction that the protocol writes back. Set on llc_controller.
