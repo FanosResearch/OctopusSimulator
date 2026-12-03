@@ -4,7 +4,7 @@
 using namespace MCsim;
 using namespace std;
 
-AddressMapping::AddressMapping(const std::string &format, const unsigned int (&memTable)[6], bool xorBankHash) : bankXor(xorBankHash)
+AddressMapping::AddressMapping(const std::string &format, const unsigned int (&memTable)[6], bool xorBankHash, bool flatBankGroups) : bankXor(xorBankHash), flatBG(flatBankGroups)
 {
 	unsigned int memIndex = 0;
 	for (unsigned index = 0; index < format.size(); index++)
@@ -21,6 +21,8 @@ AddressMapping::AddressMapping(const std::string &format, const unsigned int (&m
 		}
 		if (decodeIndex[index].first == memOrg::Bank)
 			bankBits = decodeIndex[index].second;
+		if (decodeIndex[index].first == memOrg::BankGroup)
+			bgBits = decodeIndex[index].second;
 		if (decodeIndex[index].first == memOrg::Column)
 			decodeIndex[index].second -= 3;
 	}
@@ -76,13 +78,23 @@ void AddressMapping::addressMapping(Request *request)
 // CLASP revision: optional XOR (permutation-based) bank interleaving, bank ^= XOR-fold of the row bits
 	// (Zhang et al., MICRO 2000). With mapping 012345 the bank bits lie above all row bits, so an LLC victim and the
 	// fill that evicts it fall into the same bank; hashing sends rows of different tags to different banks.
-	if (bankXor && bankBits > 0)
+	// With BankGroups=FLAT the MC indexes banks as BG * banksPerGroup + bank (all bank groups are used; the device
+	// interface splits the index again), and the XOR fold covers the bank-group bits too.
+	unsigned int hb = bankBits;
+	if (flatBG && bgBits > 0)
 	{
-		unsigned int r = request->row, f = 0, m = (1u << bankBits) - 1;
-		while (r) { f ^= r & m; r >>= bankBits; }
-		request->bank ^= f;
-		request->addressMap[Bank] = request->bank;
+		request->bank = (request->bankGroup << bankBits) | request->bank;
+		hb = bankBits + bgBits;
 	}
+	if (bankXor && hb > 0)
+	{
+		unsigned int r = request->row, f = 0, m = (1u << hb) - 1;
+		while (r) { f ^= r & m; r >>= hb; }
+		request->bank ^= f;
+	}
+	if (flatBG && bgBits > 0)
+		request->bankGroup = request->bank >> bankBits;
+	request->addressMap[Bank] = request->bank;
 
 // Case 2: Single Rank Bank Privatized Controllers
 #ifdef SINGLE_RANK_BANK_PRIVATIZATION

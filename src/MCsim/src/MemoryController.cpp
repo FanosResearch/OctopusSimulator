@@ -185,7 +185,8 @@ void MemoryController::connectMemoryDevice(MemoryDevice *memDev)
 	schedulerRegister = new SchedulerRegister(dataBusWidth, requestorCriticalTable, requestQueue, commandQueue, requestorsQueues);
 	// CLASP revision: optional XOR bank interleaving (ini key BankHash=XOR)
 	addressMapping = new AddressMapping(configTable["AddressMapping"], memTable,
-		configTable.count("BankHash") && configTable["BankHash"].compare(0, 3, "XOR") == 0);
+		configTable.count("BankHash") && configTable["BankHash"].compare(0, 3, "XOR") == 0,
+		configTable.count("BankGroups") && configTable["BankGroups"].compare(0, 4, "FLAT") == 0);
 	requestScheduler = schedulerRegister->getRequestScheduler(configTable["RequestScheduler"]);
 	commandGenerator = schedulerRegister->getCommandGenerator(configTable["CommandGenerator"]);
 	commandScheduler = schedulerRegister->getCommandScheduler(configTable["CommandScheduler"]);

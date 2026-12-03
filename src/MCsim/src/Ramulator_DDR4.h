@@ -371,8 +371,10 @@ namespace MCsim
 			}
 			else
 			{
-				addr_vec[int(T::Level::Bank) - 1] = 0; //command->bankGroup;
-				addr_vec[int(T::Level::Bank)] = command->bank;
+				// CLASP revision: the MC bank index may be flat (BankGroups=FLAT): split it into BG and bank.
+				// Unchanged when bank < banks per group (BG 0, as before).
+				addr_vec[int(T::Level::Bank) - 1] = command->bank / banks;
+				addr_vec[int(T::Level::Bank)] = command->bank % banks;
 			}
 			if (int(T::Level::Row) == int(T::Level::Bank) + 1)
 			{
