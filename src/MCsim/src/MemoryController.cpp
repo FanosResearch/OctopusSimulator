@@ -183,7 +183,9 @@ void MemoryController::connectMemoryDevice(MemoryDevice *memDev)
 	}
 	// Configured Scheduler based on configuration table
 	schedulerRegister = new SchedulerRegister(dataBusWidth, requestorCriticalTable, requestQueue, commandQueue, requestorsQueues);
-	addressMapping = new AddressMapping(configTable["AddressMapping"], memTable);
+	// CLASP revision: optional XOR bank interleaving (ini key BankHash=XOR)
+	addressMapping = new AddressMapping(configTable["AddressMapping"], memTable,
+		configTable.count("BankHash") && configTable["BankHash"].compare(0, 3, "XOR") == 0);
 	requestScheduler = schedulerRegister->getRequestScheduler(configTable["RequestScheduler"]);
 	commandGenerator = schedulerRegister->getCommandGenerator(configTable["CommandGenerator"]);
 	commandScheduler = schedulerRegister->getCommandScheduler(configTable["CommandScheduler"]);
@@ -573,7 +575,7 @@ void MemoryController::displayConfiguration()
 	PRINT("Bank count   :   " << memTable[Bank]);
 	PRINT("Row count    :   " << memTable[Row]);
 	PRINT("Column count :   " << memTable[Column]);
-	PRINT("	Address Mapping 	: " << configTable["AddressMapping"]);
+	PRINT("	Address Mapping 	: " << configTable["AddressMapping"] << (configTable.count("BankHash") ? " BankHash=" + configTable["BankHash"] : ""));
 	PRINT("	Request Queue 		: " << requestQueue.size() << " perREQ " << requestorReqQ << " WBuffer " << writeQueueEnable);
 	PRINT("	Request Scheduler 	: " << configTable["RequestScheduler"]);
 	PRINT("	Command Generator 	: " << configTable["CommandGenerator"]);

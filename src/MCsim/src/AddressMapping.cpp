@@ -4,7 +4,7 @@
 using namespace MCsim;
 using namespace std;
 
-AddressMapping::AddressMapping(const std::string &format, const unsigned int (&memTable)[6])
+AddressMapping::AddressMapping(const std::string &format, const unsigned int (&memTable)[6], bool xorBankHash) : bankXor(xorBankHash)
 {
 	unsigned int memIndex = 0;
 	for (unsigned index = 0; index < format.size(); index++)
@@ -19,6 +19,8 @@ AddressMapping::AddressMapping(const std::string &format, const unsigned int (&m
 		{
 			decodeIndex.push_back(std::make_pair(memIndex, log2(memTable[memIndex])));
 		}
+		if (decodeIndex[index].first == memOrg::Bank)
+			bankBits = decodeIndex[index].second;
 		if (decodeIndex[index].first == memOrg::Column)
 			decodeIndex[index].second -= 3;
 	}
@@ -69,6 +71,17 @@ void AddressMapping::addressMapping(Request *request)
 		default:
 			abort();
 		}
+	}
+
+// CLASP revision: optional XOR (permutation-based) bank interleaving, bank ^= XOR-fold of the row bits
+	// (Zhang et al., MICRO 2000). With mapping 012345 the bank bits lie above all row bits, so an LLC victim and the
+	// fill that evicts it fall into the same bank; hashing sends rows of different tags to different banks.
+	if (bankXor && bankBits > 0)
+	{
+		unsigned int r = request->row, f = 0, m = (1u << bankBits) - 1;
+		while (r) { f ^= r & m; r >>= bankBits; }
+		request->bank ^= f;
+		request->addressMap[Bank] = request->bank;
 	}
 
 // Case 2: Single Rank Bank Privatized Controllers
