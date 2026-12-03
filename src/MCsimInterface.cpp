@@ -6,6 +6,7 @@
  * Created On August 4, 2022
  */
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include "../header/MCsimInterface.h"
@@ -19,9 +20,12 @@ using namespace std;
 
 namespace octopus
 {
+    // every controller, for the end-of-run report (controllers live until the process exits)
+    static std::vector<MCsimInterface *> &mcsimInstances() { static std::vector<MCsimInterface *> v; return v; }
+
     MCsimInterface::MCsimInterface(CommunicationInterface *lower_interface, int dram_id, int llc_id,
                                    int num_cores, int block_size, uint64_t clk_period,
-                                   const std::string &mem_system, uint64_t core_clock_mhz)
+                                   const std::string &mem_system, uint64_t core_clock_mhz, const std::vector<int> &llc_ids)
         : ClockedObj(clk_period) // == LLC period: one tick per core cycle (see header). Must be
                                  // non-zero: ClockManager reschedules at current_time+period, so
                                  // period 0 self-reschedules at the same timestamp forever.
@@ -33,10 +37,13 @@ namespace octopus
         }
         m_id = dram_id;
         m_llc_id = llc_id;
+        m_llc_ids = llc_ids.empty() ? std::vector<int>{llc_id} : llc_ids;
         m_clk_cycle = 1;
         m_llc_line_size = block_size;
         m_read_count = 0;
         m_write_count = 0;
+        mcsimInstances().push_back(this);
+        { static bool reg = (atexit(&MCsimInterface::reportAtExit), true); (void)reg; }
 
         m_lower_interface = lower_interface;
         m_processing_queue = new FRFCFS_Buffer<Message, MCsimInterface>(&MCsimInterface::getRequestState, this);
@@ -44,7 +51,7 @@ namespace octopus
         /******************** Initialization of MCsim (DDR4-2400U, 8Gb x8, 1 channel/1 rank) ********************/
         std::string sys_init_file = std::string(MCSIM_PATH) + "system/" + mem_system + "/" + mem_system + ".ini";
         m_mcsim = MCsim::getMemorySystemInstance(
-            num_cores,
+            num_cores + (int)m_llc_ids.size(),   // requestors: the cores, then the LLC banks (requestorOf)
             sys_init_file,
             "DDR4",
             "2400U",
@@ -99,6 +106,25 @@ namespace octopus
         return t == 1 || (t != 0 && (addr & ~63ULL) == (t & ~63ULL));
     }
 
+    unsigned MCsimInterface::requestorOf(int owner) const
+    {
+        if (owner >= 0 && owner < m_num_cores)
+            return (unsigned)owner;
+        for (size_t k = 0; k < m_llc_ids.size(); k++)
+            if (m_llc_ids[k] == owner)
+                return (unsigned)(m_num_cores + k);
+        cerr << "MCsimInterface " << m_id << ": request owner " << owner << " is neither a core (0.." << m_num_cores - 1
+             << ") nor an LLC bank; MCsim would never perform it" << endl;
+        exit(2);
+    }
+
+    void MCsimInterface::reportAtExit()
+    {
+        for (MCsimInterface *m : mcsimInstances())
+            fprintf(stderr, "MCsimInterface %d: %llu reads, %llu writes accepted, %llu performed\n", m->m_id,
+                    (unsigned long long)m->m_read_count, (unsigned long long)m->m_writes_accepted, (unsigned long long)m->m_write_count);
+    }
+
     void MCsimInterface::processLogic()
     {
         addRequests2ProcessingQueue(*m_processing_queue);
@@ -109,7 +135,7 @@ namespace octopus
             if (mcsimTraced(ready_msg.addr))
                 cout << "[mcsim] cyc " << m_clk_cycle << " request addr 0x" << std::hex << ready_msg.addr << std::dec << " msg " << ready_msg.msg_id
                      << " owner " << ready_msg.owner << (ready_msg.data == NULL ? " READ" : " WRITE") << " pending " << m_pending_requests.size() << endl;
-            if (m_mcsim->addRequest(ready_msg.owner, ready_msg.addr, ready_msg.data == NULL, m_llc_line_size)) // 1 -> Read, 0 -> Write
+            if (m_mcsim->addRequest(requestorOf(ready_msg.owner), ready_msg.addr, ready_msg.data == NULL, m_llc_line_size)) // 1 -> Read, 0 -> Write
             {
                 // DRAM bank partitioning: a read counts for its requester. A write-back's owner is
                 // whoever caused the eviction (the LLC, or the core whose miss evicted the line), not
@@ -122,6 +148,8 @@ namespace octopus
                 Logger::getLogger()->trace(ready_msg, Logger::Role::DRAM, (uint32_t)m_id, Logger::Phase::ENTER);
                 if (ready_msg.data == NULL) // Add read requests only (writes are fire-and-forget)
                     m_pending_requests.push_back(ready_msg);
+                else
+                    m_writes_accepted++;
             }
             else
             {
