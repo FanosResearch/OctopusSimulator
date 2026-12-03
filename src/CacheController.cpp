@@ -426,7 +426,7 @@ namespace ns3
 
         if (!m_upper_interface->pushMessage(*msg, this->m_cache_cycle, MessageType::DATA_RESPONSE))
         {
-            cout << "CacheController: Cannot insert the Msg into BusTxResp FIFO, FIFO is Full" << endl;
+            cout << "CacheController: Cannot insert the Msg into BusTxResp FIFO, FIFO is Full (L1 core " << this->m_core_id << ", msg owner " << msg->owner << ", to " << (msg->to.empty() ? -1 : (int)msg->to[0]) << ", addr " << std::hex << msg->addr << std::dec << ", cycle " << this->m_cache_cycle << ")" << endl;
             exit(0);
         }
         delete msg;

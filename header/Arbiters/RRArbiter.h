@@ -19,6 +19,8 @@ namespace ns3
     {
     protected:
         uint64_t candidate_id;
+        static const uint64_t LLC_AGENT = ~0ULL; // CLASP revision: RR turn of the shared level (LLC)
+        bool isCandidate(uint64_t id);
 
         virtual uint64_t selectCandidate(uint64_t cycle_number);
         virtual bool coreElect(vector<vector<Message>*>& buffers, Message *out_msg);
