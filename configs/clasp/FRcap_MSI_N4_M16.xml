@@ -12,7 +12,7 @@
 	busClkNanoSec="100" 
 	nCores="4" 
 	cpuFIFOSize="50" 
-	busFIFOSize="50" 
+	busFIFOSize="64" 
 	Cache2Cache="1" 
 	CohProtocol="MSI"
 	memSystem="FRFCFS_cap"

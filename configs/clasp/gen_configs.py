@@ -6,6 +6,8 @@ Templates: tc_RROF_<N>.xml in the repository root. For every generated file:
   - memSystem selects the MCsim memory controller (folder src/MCsim/system/<memSystem>);
   - memArb selects the arbiter of the buses and LLC banks (RROF / RR / FRFCFS->FCFS);
   - NPendReq of the private caches and OutOfOrderStages = M (L1 MSHR entries);
+  - busFIFOSize = max(50, N*M): the bus FIFOs can hold every outstanding request (the simulator exits on a full FIFO;
+    with N=32, M=16 and 16 DRAM banks the LLC response FIFOs overflowed at 50);
   - sysPath / loggerPath are placeholders (@SYS_PATH@, @LOG_PATH@) filled in by run_clasp.sh.
 """
 import os, re, sys
@@ -31,6 +33,7 @@ def make(n, m, system, proto):
     s = re.sub(r'sysPath\s*=\s*"[^"]*"', 'sysPath="@SYS_PATH@"', s)
     s = re.sub(r'loggerPath\s*=\s*"[^"]*"', 'loggerPath="@LOG_PATH@"', s)
     s = re.sub(r'OutOfOrderStages="[^"]*"', f'OutOfOrderStages="{m}"', s)
+    s = re.sub(r'busFIFOSize="[^"]*"', f'busFIFOSize="{max(50, n * m)}"', s)
     # private caches: NPendReq = M; shared caches: data-array latency = T_BNK
     s = re.sub(r'(<privateCache\b.*?NPendReq=")\d+(")', lambda mo: f"{mo.group(1)}{m}{mo.group(2)}", s, flags=re.S)
     s = re.sub(r'(<sharedCache\b.*?dataAccessLatency=")\d+(")', lambda mo: f"{mo.group(1)}{T_BNK}{mo.group(2)}", s, flags=re.S)
