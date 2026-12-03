@@ -37,10 +37,18 @@ namespace octopus
         int m_bank_shift = 0;
         int m_swz_lo = 0, m_swz_w = 0;
         uint64_t toMCsim(uint64_t a) const;
+        // MCsim requestor ids: the cores keep theirs (0 .. num_cores-1), LLC bank k (it owns its write-backs)
+        // is num_cores + k. MCsim registers requestors 0 .. num_cores + banks - 1 as critical; an id outside
+        // that table lands in MCsim's non-critical queue, which the FR-FCFS command scheduler never serves,
+        // so the request would never be performed (issue #14)
+        std::vector<int> m_llc_ids;
+        unsigned requestorOf(int owner) const;
 
         uint64_t m_clk_cycle;
         uint64_t m_read_count;
-        uint64_t m_write_count;
+        uint64_t m_write_count;        // writes MCsim performed (write_callback)
+        uint64_t m_writes_accepted = 0;   // writes handed to MCsim
+        static void reportAtExit();      // one line per controller: reads, writes accepted and performed
 
         std::vector<Message> m_pending_requests;
         std::vector<Message> m_output_buffer;
@@ -68,10 +76,11 @@ namespace octopus
         // DRAM relative to the cores (period 1 with 100-tick cores made a 40-DRAM-cycle
         // access complete within one core cycle); a wrong core_clock_mhz scales DRAM speed by
         // core_clock_mhz / the real core clock (gem5: set it to the CPU clock).
+        // llc_ids: every LLC bank that sends this controller requests (default: llc_id alone).
         MCsimInterface(CommunicationInterface *lower_interface, int dram_id, int llc_id,
                        int num_cores, int block_size, uint64_t clk_period,
                        const std::string &mem_system = "FRFCFS", uint64_t core_clock_mhz = 2400,
-                       int bank_shift = 0);
+                       int bank_shift = 0, const std::vector<int> &llc_ids = {});
         ~MCsimInterface();
 
         virtual void init();

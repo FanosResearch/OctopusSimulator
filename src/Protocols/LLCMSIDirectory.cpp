@@ -194,6 +194,16 @@ namespace octopus
                                                              0,          // Complementary_value
                                                              m_id); // Owner
                 ((Message *)controller_action.data)->kind = Message::K_MEM_WRITE;
+                // the line's latest bytes: an owner's data arriving in this cell (a recall answered, a PutM in N_d,
+                // MOESI's PutO) reaches the array only with the line update, which runs after every action; read
+                // from the array, the write-back would carry the stale copy and the owner's write would be lost
+                // (found by OCTOPUS_VALUE_CHECK on network; with writeback_dirty_only the write would otherwise be
+                // judged by the array's not yet updated bit and dropped)
+                if (msg.data != NULL && msg.source == Message::Source::LOWER_INTERCONNECT)
+                {
+                    ((Message *)controller_action.data)->copy(msg.data, msg.data_size ? msg.data_size : 64);
+                    ((Message *)controller_action.data)->dirty = msg.dirty;
+                }
                 break;
 
             case ActionId::IncSharers:

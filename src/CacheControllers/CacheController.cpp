@@ -282,6 +282,11 @@ namespace octopus
         }
 
         bool has_data = (msg->data != NULL);
+        // a Store answered before its line was installed (markStoreDirty): the line exists once this update ran
+        struct StoreDirty { CacheController *c; uint64_t key; ~StoreDirty() {
+            auto it = c->m_store_dirty_pending.find(key);
+            if (it != c->m_store_dirty_pending.end() && c->m_data_handler->setDirty(key, true)) c->m_store_dirty_pending.erase(it); } }
+            apply_store_dirty{this, getAddressKey(msg->addr)};
         if (!has_data || !cache_line->valid || msg->data_size < m_data_handler->getBlockSize())
         {
             if (!m_data_handler->updateLineBits(msg->addr, cache_line))
@@ -315,6 +320,19 @@ namespace octopus
             cout << "CacheController: update data of an unfound line" << endl;
             exit(0);
         }
+        // the dirty bit (docs/TileLink_LLC_Dirty_Writeback_Plan.md s3.1): at the LLC (the role both system
+        // builders set) a fill from memory (every memory model tags it K_FILL) is memory's copy, and any other
+        // data came from an L1 (a write-back, or an owner's data sent to the home): newer than memory
+        // (a rollback fill is memory's copy only if its write still goes to memory, see m_cancelled_mem_writes)
+        // Any cache: data newer than memory (msg->dirty, set by the sender from its own line) is ORed into the
+        // line's bit, so clean data (a MESI E copy returned, a clean supply) leaves it as it was
+        if (msg->kind == Message::K_FILL || msg->kind == Message::K_FILL_ROLLBACK)
+        {
+            bool cancelled = msg->kind == Message::K_FILL_ROLLBACK && m_cancelled_mem_writes.erase(getAddressKey(msg->addr)) > 0;
+            m_data_handler->setDirty(msg->addr, cancelled);
+        }
+        else if (msg->dirty)
+            m_data_handler->setDirty(msg->addr, true);
 
         cache_line->~GenericCacheLine();    //explicit call for the destructor due to the use of placement new
         msg->~Message();                    //explicit call for the destructor due to the use of placement new
@@ -338,6 +356,7 @@ namespace octopus
         }
 
         m_data_handler->modifyData(data_msg.addr, data_msg.data, data_msg.data_size);
+        m_data_handler->setDirty(data_msg.addr, true);   // a Store's bytes: newer than the next level
         m_modifying_data_messages.erase(msg->msg_id);
 
         // the protocol's `new Message(msg)` (MODIFY_DATA): a Message, not a placement buffer, so

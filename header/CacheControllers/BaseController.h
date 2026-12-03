@@ -9,6 +9,7 @@
 #ifndef _BaseController_H
 #define _BaseController_H
 
+#include <set>
 #include "CommunicationInterface.h"
 #include "CacheDataHandler.h"
 #include "CacheXml.h"
@@ -54,6 +55,22 @@ namespace octopus
         // assumption of predictable-coherence analyses. Allocation/eviction are
         // unchanged, so a perfect-vs-real run isolates exactly the DRAM leg.
         int m_perfect_llc;
+        // writeback_dirty_only(i), default 1 (0: every write-back the protocol issues): a memory write-back is
+        // sent only if the data it carries is dirty (Message::dirty) or, carrying none, this cache's copy is
+        // (GenericCacheLine::dirty). Clean data equals memory's, and nothing waits on a dropped write (no
+        // K_MEM_WACK is expected).
+        int m_wb_dirty_only = 1;
+        uint64_t m_clean_wb_dropped = 0;
+        bool dropCleanWriteBack(const Message *msg);
+        // lines whose memory write was cancelled and taken back as the fill (CacheController_End2End's TX
+        // rollback): memory never got that data, so the refilled line is dirty, unlike a fill forwarded from a
+        // write that still goes to memory (forwardFromMemWrite)
+        std::set<uint64_t> m_cancelled_mem_writes;
+        // A CPU Store makes the L1's copy dirty when the L1 answers it (whether or not the Store carries bytes:
+        // the trace CPU sends them only under OCTOPUS_VALUE_CHECK). On a miss the answer can precede the line's
+        // installation (the line update is a transition's last action): the bit is then applied at the update.
+        std::set<uint64_t> m_store_dirty_pending;
+        void markStoreDirty(const Message &cpu_req);
 
         // Design B logging role for this controller (L1 by default; the LLC is
         // tagged via setLogRole). Used to stamp self-describing timeline events.

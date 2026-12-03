@@ -154,7 +154,8 @@ namespace octopus
                                parameters.count(STRINGIFY(mcsim_core_clock_mhz))
                                    ? (uint64_t)std::get<int>(parameters.at(STRINGIFY(mcsim_core_clock_mhz)).value) : 2400,
                                parameters.count(STRINGIFY(mcsim_bank_shift))
-                                   ? std::get<int>(parameters.at(STRINGIFY(mcsim_bank_shift)).value) : 0);
+                                   ? std::get<int>(parameters.at(STRINGIFY(mcsim_bank_shift)).value) : 0,
+                               bank_ids);   // every bank owns its write-backs: each is an MCsim requestor
         }
         else
         {

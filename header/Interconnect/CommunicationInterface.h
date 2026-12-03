@@ -54,6 +54,9 @@ public:
                           // (FwdGetS/FwdGetM) and the acknowledgements (InvAck, PutAck)
                           K_PUTS, K_FWD, K_ACK };
     uint8_t kind = K_UNKNOWN;
+    // the data is newer than memory's copy: the sender's line was dirty (GenericCacheLine::dirty) or the data
+    // came from such a message. Set where a cache copies its line into a message; ORed into the receiver's bit
+    bool dirty = false;
 
     Message(uint64_t msg_id = 0, uint64_t addr = 0, uint64_t cycle = 0, uint64_t complementary_value = 0, uint16_t owner = 0)
     {
@@ -93,6 +96,7 @@ public:
         to = M2.to;
         data_size = M2.data_size;
         kind = M2.kind;
+        dirty = M2.dirty;
 
         if (M2.data != NULL)
             this->copy(M2.data, M2.data_size);

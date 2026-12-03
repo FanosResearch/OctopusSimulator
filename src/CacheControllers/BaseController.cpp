@@ -6,6 +6,7 @@
  * Created On Sep 14, 2023
  */
 
+#include "../../header/RequestType.h"
 #include "../../header/CacheControllers/BaseController.h"
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +30,8 @@ namespace octopus
         m_perfect_llc = 0;
         if (parameters.find(STRINGIFY(perfect_llc)) != parameters.end())
             m_perfect_llc = std::get<int>(parameters.at(STRINGIFY(perfect_llc)).value);
+        if (parameters.find(STRINGIFY(writeback_dirty_only)) != parameters.end())
+            m_wb_dirty_only = std::get<int>(parameters.at(STRINGIFY(writeback_dirty_only)).value);
         m_clk_period = std::get<int>(parameters.at(STRINGIFY(m_clk_period)).value);
         int processing_queue_size = std::get<int>(parameters.at(STRINGIFY(processing_queue_size)).value);
         m_processing_queue_size = processing_queue_size;
@@ -340,7 +343,10 @@ namespace octopus
         {
             GenericCacheLine cache_line;
             if (m_data_handler->readCacheLine(msg->addr, &cache_line) && cache_line.m_data != NULL)
+            {
                 msg->copy(cache_line.m_data);
+                msg->dirty = msg->dirty || cache_line.dirty;
+            }
             else
                 dataArrayReadFailed("removePendingAndRespond", msg);
         }
@@ -351,6 +357,7 @@ namespace octopus
             
             while (!pending_messages.empty())
             {
+                markStoreDirty(pending_messages.front());   // before its type is overwritten with the response's
                 if (msg->data != NULL)
                 {
                     pending_messages.front().complementary_value = msg->complementary_value;
@@ -404,10 +411,15 @@ namespace octopus
         {
             GenericCacheLine cache_line;
             if (m_data_handler->readCacheLine(msg->addr, &cache_line) && cache_line.m_data != NULL)
+            {
                 msg->copy(cache_line.m_data);
+                msg->dirty = msg->dirty || cache_line.dirty;
+            }
             else
                 dataArrayReadFailed("hitAction", msg);
         }
+
+        markStoreDirty(*msg);
 
         // Design B: response emitted to the response bus -- the LLC/L1 hand-off point.
         msg->kind = Message::K_RESP;   // a hit's data response (L1 -> CPU, or LLC -> L1 over the response bus)
@@ -459,15 +471,44 @@ namespace octopus
         delete msg;
     }
 
+    void BaseController::markStoreDirty(const Message &cpu_req)
+    {
+        if (m_log_role == Logger::Role::LLC || cpu_req.source != Message::Source::LOWER_INTERCONNECT ||
+            (cpu_req.complementary_value != RequestType::WRITE && cpu_req.complementary_value != RequestType::SETUP_WRITE))
+            return;
+        if (!m_data_handler->setDirty(cpu_req.addr, true))
+            m_store_dirty_pending.insert(getAddressKey(cpu_req.addr));
+    }
+
+    bool BaseController::dropCleanWriteBack(const Message *msg)
+    {
+        if (!m_wb_dirty_only || msg->kind != Message::K_MEM_WRITE || msg->dirty)
+            return false;   // off, not a memory write, or the data it carries is newer than memory
+        GenericCacheLine bits;
+        if (!m_data_handler->readLineBits(msg->addr, &bits) || bits.dirty)
+            return false;   // absent (the normal path reports it) or dirty: write it
+        m_clean_wb_dropped++;
+        return true;
+    }
+
     void BaseController::performWriteBack(void *data_ptr)
     {
         Message *msg = (Message *)data_ptr;
+
+        if (dropCleanWriteBack(msg))
+        {
+            delete msg;
+            return;
+        }
 
         if(msg->data == NULL)
         {
             GenericCacheLine cache_line;
             if (m_data_handler->readCacheLine(msg->addr, &cache_line) && cache_line.m_data != NULL)
+            {
                 msg->copy(cache_line.m_data);
+                msg->dirty = msg->dirty || cache_line.dirty;
+            }
             else
                 dataArrayReadFailed("performWriteBack", msg);
         }
@@ -483,6 +524,12 @@ namespace octopus
                 return;
             }
             msg->to.push_back(homeOf(msg->addr));
+            // A write to memory makes this copy clean: memory now holds it. A write-back to another cache
+            // does not: the line can still be supplied from a transient state (an L1's PutM, then a forwarded
+            // GetS answered before the eviction completes), and the home may ignore that PutM as stale, so
+            // the supplied copy must stay dirty
+            if (msg->kind == Message::K_MEM_WRITE)
+                m_data_handler->setDirty(msg->addr, false);
         }
         else
         {

@@ -94,8 +94,13 @@ and lands on \emph{other} traffic. Second, \textbf{the victim's exit is a cohere
 not a buffer drain: a \code{Replacement} is raised for it and goes through the queue and the FSM
 like any request, \act{IssueInv} puts an \code{INV} on the service lane, every L1 that shares the
 line drops it, the LLC receives its own \code{INV} back, and only then does \act{WriteBack} read
-the line --- from the buffer, over the dotted bypass --- and send it to memory. There is no dirty
-bit in the model, so every victim is written back; the code marks the spot with a \code{ToDo}.
+the line --- from the buffer, over the dotted bypass --- and send it to memory, if it is dirty.
+Every cache line carries a dirty bit that no protocol table sees: a Store sets it in the L1, a
+cache that sends its copy marks the message dirty when its line is, the receiver ORs that in, and a
+fill from memory clears it. With \key{writeback\_dirty\_only} (on by default) the LLC drops a
+memory write whose data is clean, since memory already holds it; the FSM's transition is the same
+either way, and nothing waits for a write that is not sent. Setting the key to 0 on
+\code{llc\_controller} writes back every victim, as the protocol tables do on their own.
 A \code{GetM} miss evicts identically. A victim an L1 \emph{owns} adds one leg: the owner answers
 the \code{INV} with its data, and that copy is what reaches memory.
 
