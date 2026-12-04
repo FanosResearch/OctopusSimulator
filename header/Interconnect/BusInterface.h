@@ -37,6 +37,11 @@ namespace octopus
         vector<uint64_t> m_rx_request_seq;
         vector<uint64_t> m_rx_response_seq;
 
+        // Removes the messages of buf that the bus delivered before `before` and that match (in
+        // order), adding them with their delivery numbers to got (takeRequestsAhead).
+        static void takeAhead(vector<Message> &buf, vector<uint64_t> &seqs, uint64_t before,
+                              const std::function<bool(const Message &)> &match, vector<std::pair<uint64_t, Message>> &got);
+
     public:
         BusInterface(int id, int buffer_max_size);
 
@@ -45,6 +50,7 @@ namespace octopus
         virtual bool pushMessage(Message &msg, uint64_t cycle, MessageType type = MessageType::REQUEST) override;
         virtual bool pushMessage2RX(Message &msg, MessageType type = MessageType::REQUEST) override;
         virtual bool canAcceptRX(MessageType type = MessageType::REQUEST) override;
+        virtual void takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out) override;
         virtual int txResponseFreeSlots() override { return m_buffer_max_size - (int)m_tx_response_buffer.size(); }
 
         static void getCongregatedBuffers(vector<CommunicationInterface *>& interfaces, bool request_buffer, vector<vector<Message>*>* buffers);
