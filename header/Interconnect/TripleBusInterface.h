@@ -28,6 +28,10 @@ namespace octopus
 
         virtual bool peekMessage(Message *out_msg) override;
         virtual void popFrontMessage() override;
+        // A response also must not overtake a back-invalidation to its line: the invalidation waits
+        // in the service RX behind older requests, while the owner's data it caused is in the
+        // response RX. Both RX buffers give up their matching messages, merged in bus order.
+        virtual void takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out) override;
 
         virtual bool pushMessage(Message &msg, uint64_t cycle, MessageType type = MessageType::REQUEST) override;
         virtual bool pushMessage2RX(Message &msg, MessageType type = MessageType::REQUEST) override;
