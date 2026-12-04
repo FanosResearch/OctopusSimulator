@@ -1,0 +1,41 @@
+% Which address bits pick each partition unit, on the snoop preset (32 KB 2-way LLC, 64 B lines,
+% 256 sets; 4 KB pages; MCsim FRFCFS.ini: DRAM bank bits 13-14, bank-group bits 15-16).
+\begin{tikzpicture}[font=\sffamily\scriptsize, >=Latex, x=6.5mm, y=1mm]
+  \tikzset{bit/.style={draw=octrule, minimum width=6.5mm, minimum height=5mm, inner sep=0, anchor=center},
+           fld/.style={draw=octrule, rounded corners=1.5pt, minimum height=4.2mm, inner sep=1pt, anchor=center, font=\sffamily\scriptsize},
+           lab/.style={anchor=east, font=\sffamily\scriptsize\bfseries, text=octink}}
+  % bit b sits at x = 18 - b (bit 18 on the left, bit 0 on the right)
+  \foreach \b in {0,...,18} {
+    \pgfmathsetmacro{\x}{18-\b}
+    \node[bit, fill=white] at (\x, 0) {};
+    \node[text=octquiet] at (\x, 6) {\b};
+  }
+  % the shared bit
+  \node[bit, fill=octamber!25] at (5, 0) {};
+  \node[lab] at (-0.7, 0) {address};
+  \node[lab] at (-0.7, 6) {bit};
+  % fields: from bit lo to bit hi, a box from x = 18-hi-0.5 to 18-lo+0.5
+  \providecommand{\fieldrow}[6]{% y, lo, hi, fill, text, label (inside the box)
+    \draw[draw=octrule, rounded corners=1.5pt, fill=#4] ({18-#3-0.47}, {#1-2.2}) rectangle ({18-#2+0.47}, {#1+2.2});
+    \node[font=\sffamily\scriptsize, text=#5] at ({18-(#2+#3)/2}, #1) {#6};}
+  \providecommand{\fieldbox}[6]{% y, lo, hi, fill, text, label (right of the box)
+    \draw[draw=octrule, rounded corners=1.5pt, fill=#4] ({18-#3-0.47}, {#1-2.2}) rectangle ({18-#2+0.47}, {#1+2.2});
+    \node[font=\sffamily\scriptsize, text=#5, anchor=west] at ({18-#2+0.6}, #1) {#6};}
+  \node[lab] at (-0.7, -9) {line};
+  \fieldrow{-9}{0}{5}{octpaper}{octquiet}{offset in the line}
+  \node[lab] at (-0.7, -16) {page};
+  \fieldrow{-16}{0}{11}{octpaper}{octquiet}{offset in the page: kept by the placer}
+  \node[lab] at (-0.7, -23) {LLC set};
+  \fieldrow{-23}{6}{13}{octmem}{octink}{set index (256 sets)}
+  \node[lab] at (-0.7, -30) {\code{colour}};
+  \fieldbox{-30}{12}{13}{octteal!25}{octink}{bits 12--13: 4 colours}
+  \node[lab] at (-0.7, -37) {\code{dram\_bank}};
+  \fieldbox{-37}{13}{16}{octpurple!18}{octink}{bits 13--16: bank group and bank, 16 banks}
+  \node[lab] at (-0.7, -44) {\code{dram\_bank\_group}};
+  \fieldbox{-44}{15}{16}{octpurple!10}{octink}{bits 15--16: 4 bank groups}
+  % the placer's reach
+  \draw[decorate, decoration={brace, amplitude=4pt, mirror}, octteal, thick] (-0.45, -50) -- (6.45, -50)
+    node[midway, below=2mm, text=octteal, align=center] {bits the page placer chooses (the frame number)};
+  \draw[octamber, thick, densely dashed] (5, -2.6) -- (5, -27.6); \draw[octamber, thick, densely dashed] (5, -32.4) -- (5, -34.6);
+  \node[text=octamber, anchor=west, align=left] at (18.8, -33) {bit 13 is in both\\a colour and a DRAM bank:\\the placer picks a frame\\that fits both};
+\end{tikzpicture}

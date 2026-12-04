@@ -19,6 +19,7 @@ is planned.}
 \toprule to add \ldots & do this & rebuild \\ \midrule
 a coherence protocol or variant & write or edit a CSV FSM, L1 and LLC tables as a pair (\cref{ch:coherence-engine}); a new family with new actions is a protocol-handler subclass in \code{src/Protocols/} & no (yes for a new family) \\
 an arbiter & subclass \code{Arbiter}, implement \code{elect()}, add the file to \code{src/Arbiters/CMakeLists.txt}, register the name in the controller's factory & yes \\
+a partition scheme or ownership & subclass \code{PartitionScheme} or \code{Ownership} in \code{src/Partitioning/}, register the name with \code{REGISTER\_PARTITION\_SCHEME} or \code{REGISTER\_OWNERSHIP}, add the file to \code{src/Partitioning/CMakeLists.txt} (\cref{ch:partitioning}) & yes \\
 a replacement policy & subclass \code{ReplacementPolicy} (\code{update}, \code{getReplacementCandidate}); honour the way mask & yes \\
 an interconnect topology & subclass \code{InterconnectTopology} and \code{InterconnectController}; the controllers on either side see only interfaces & yes \\
 a memory controller & a scheduler directory under \code{src/MCsim/system/}, selected by \code{mcsim\_scheduler}; about 130 lines on average & yes (MCsim) \\
@@ -122,5 +123,6 @@ arbiter''. Multi-hop routing remains future work.
 \item \file{src/Interconnect/SplitBusController.cpp} --- the arbiter factory for the bus
 \item \file{header/ReplacementPolicies/ReplacementPolicy.h}, \file{src/ReplacementPolicies/} --- replacement (LRU, random)
 \item \file{src/SystemConfigurations/} --- the system classes
+\item \file{header/Partitioning/Partitioning.h}: the partition scheme and ownership interfaces
 \end{itemize}
 \end{wherebox}

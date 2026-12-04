@@ -1,0 +1,296 @@
+\chapter{Partitioning}\label{ch:partitioning}
+
+\whatyoufind{The partitioning framework: what can be split (ways, page colours, LLC banks, DRAM
+banks, MSHR and write-back buffer entries), who owns which part, where each split is enforced,
+how to configure and combine partitions, how to read \file{Partitions.csv}, and where the
+enforcement stops.}
+
+Bus arbitration bounds how long a core waits for a lane; it does not stop another core from
+evicting its lines, holding every MSHR, or keeping its DRAM bank busy (\cref{ch:tasks-and-demo}).
+Partitioning gives each core its own share of those resources. A partition is configured per
+cache, and several partitions apply to one cache at once.
+
+\section{Schemes and ownerships}
+
+Every partition answers two questions, and \octopus{} keeps them apart:
+
+\begin{itemize}[nosep,leftmargin=1.2em]
+\item \textbf{What is split, and where is it enforced?} This is the \emph{scheme}: ways, colours,
+  banks, entries. The scheme numbers its \emph{units} 0, 1, \ldots{} and enforces them.
+\item \textbf{Who owns which units?} This is the \emph{ownership}: a fixed list, or masks that
+  overlap and change at run time.
+\end{itemize}
+
+\noindent The two are composed, not inherited, so any ownership works with any scheme.
+\Cref{tab:part-schemes} lists the schemes, \cref{tab:part-owners} the ownerships.
+
+\begin{table}[htbp]\centering\small
+\caption{Partition schemes. ``Placer'' is the page placer of \cref{sec:part-placer}; ``sender''
+is the demand gate of \cref{sec:part-sender}.}\label{tab:part-schemes}
+\begin{tabularx}{\textwidth}{@{}lYYY@{}}
+\toprule scheme & units & enforced by & needs \\ \midrule
+\code{way} & the ways of every set & the cache, on fill and victim choice & nothing \\
+\code{colour} & page colours: the set-index bits above the page offset & the placer & a colour bit above the page offset \\
+\code{bank} & the banks of a multi-bank LLC & the placer & page interleave of the banks (\key{home\_interleave\_shift} of 6 or more) \\
+\code{dram\_bank} & MCsim's DRAM banks (16 on DDR4 8\,Gb x8) & the placer; the memory controller counts & \code{main\_memory\_type=MCsim} \\
+\code{dram\_bank\_group} & MCsim's bank groups (4) & as \code{dram\_bank} & as \code{dram\_bank} \\
+\code{mshr} & the cache's MSHR entries (\code{num\_mshr}) & the sender & the LLC, on a SplitBus or TripleBus; \code{num\_mshr} not $-1$ \\
+\code{pwb} & the cache's write-back buffer entries (\code{pwb\_size}) & the sender (\code{requester} mode); none (\code{victim} mode) & as \code{mshr}; \code{pwb\_size} not $-1$ \\
+\bottomrule
+\end{tabularx}
+
+\bigskip
+\caption{Ownerships.}\label{tab:part-owners}
+\begin{tabularx}{\textwidth}{@{}lYY@{}}
+\toprule ownership & \code{owners} & cores not listed \\ \midrule
+\code{static} (default) & \code{<cores>:<units>;\ldots} with \code{a-b} ranges, e.g.\ \code{0:0-3;1-3:4-15} & share the units nobody claimed \\
+\code{cat} (Intel CAT style) & \code{<cores>:<hex mask>;\ldots}, bit $u$ is unit $u$, e.g.\ \code{0:0x00f;1:0x0f0;2-3:0xff0}; masks may overlap and must be contiguous unless \code{contiguous(i),0} & own every unit \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\Cref{fig:part-enforcement} shows where each scheme acts.
+
+\begin{figure}[htbp]\centering
+\begin{adjustbox}{max width=\textwidth}\input{figures/tikz/partition-enforcement}\end{adjustbox}
+\caption{Where each scheme is enforced. Addresses are chosen at the source, demand requests are held at the sender, ways are chosen in the cache; DRAM accesses are only counted.}
+\label{fig:part-enforcement}
+\end{figure}
+
+A core that the ownership lists but that owns no unit could never fill, so the run is refused at
+startup (exit code 2). So is every configuration in the ``needs'' column of
+\cref{tab:part-schemes} that does not hold, with a message that names the cache and the
+partition.
+
+\section{Configuring a partition}
+
+A partition is a numbered group of keys on a cache's data handler:
+
+\begin{lstlisting}[style=csv]
+llc_controller.m_data_handler.partition[0].scheme(s),way
+llc_controller.m_data_handler.partition[0].owners(s),0:0;1-3:1
+llc_controller.m_data_handler.partition[1].scheme(s),colour
+llc_controller.m_data_handler.partition[1].owners(s),0:0;1-3:1-3
+page_placer(i),1
+\end{lstlisting}
+
+\begin{itemize}[nosep,leftmargin=1.2em]
+\item \key{partition[k].scheme(s)} names the scheme; \key{partition[k].ownership(s)} the
+  ownership (default \code{static}); \key{partition[k].owners(s)} the owners. Partitions are
+  numbered 0, 1, \ldots
+\item \key{partition[k].strict(i)}\code{,1} stops the run at the first violation, with exit code 2
+  and the line, set and way that violated.
+\item \key{partition[k].page\_size(i)} is the page the placer moves (default 4096 bytes); every
+  placing partition must use the same page.
+\item \key{partition[k].pwb\_owner(s)} is \code{requester} (default) or \code{victim}, for
+  \code{pwb} only (\cref{sec:part-sender}).
+\item The keys \key{partition[k].contiguous(i)} and \key{partition[k].schedule(s)} belong
+  to \code{cat}
+  (\cref{sec:part-cat}).
+\item \key{way\_partition(s)} is an alias for \code{partition[0]} with scheme \code{way},
+  ownership \code{static} and the given owners. Setting both is refused.
+\item On a multi-bank LLC, configure every bank at once with
+  \code{llc\_controller[*].m\_data\_handler.partition[k]\ldots}. Each bank keeps its own MSHR and
+  write-back buffer units; the placer uses a placing partition once, however many banks carry it.
+\item \key{page\_placer(i)} is a system key, off by default. It turns on the page placer, which
+  enforces \code{colour}, \code{bank} and the DRAM schemes.
+\end{itemize}
+
+\noindent Partitions are built when the whole system exists, after the system builder installs the
+LLC's bank map, because colours and banks depend on it. With no partition configured, every
+output is byte-identical to a run without the framework.
+
+\section{Enforced in the cache: ways}
+
+A cache chooses the way a line goes into, so the cache enforces way partitioning itself: the
+empty-way search and the replacement candidate are restricted to the requesting core's ways.
+The requesting core is the \code{owner} of the fill message, passed to the fill and victim
+functions as an argument. Fills with no core (the perfect-cache pre-fill) are unrestricted. A way
+partition cannot be violated. It is also the scheme that \cref{ch:tasks-and-demo} uses to keep
+the demo's task alone in way 0.
+
+\section{Enforced at the source: the page placer}\label{sec:part-placer}
+
+A cache cannot choose a line's set or its bank: the address does. Set (\code{colour}), LLC bank
+and DRAM bank partitions are therefore enforced where addresses are chosen, as an operating
+system's page allocator does. The page placer sits in the trace path, in front of the L1s
+(\file{src/CPU.cpp}). \Cref{fig:part-bits} shows the bits involved and \cref{fig:part-placer} a
+placement.
+
+\begin{figure}[htbp]\centering
+\begin{adjustbox}{max width=\textwidth}\input{figures/tikz/partition-address-bits}\end{adjustbox}
+\caption{The address bits behind each unit on the snoop preset (32\,KB 2-way LLC, 64\,B lines, 4\,KB pages, MCsim \code{FRFCFS.ini}). The placer chooses the bits above the page offset, so it controls the colour and the DRAM bank but not the line's place in the page. Bit 13 belongs to both. A multi-bank LLC with page interleave puts its bank bits right above the page offset and its colours above them.}
+\label{fig:part-bits}
+\end{figure}
+
+\begin{figure}[htbp]\centering
+\begin{adjustbox}{max width=\textwidth}\input{figures/tikz/partition-placer}\end{adjustbox}
+\caption{The page placer with \code{colour} owners \code{0:0;1:1-3}: every page gets a fresh frame of a colour its first toucher owns.}
+\label{fig:part-placer}
+\end{figure}
+
+\begin{itemize}[nosep,leftmargin=1.2em]
+\item The first access to a page gives it a fresh frame whose units the core owns, for every
+  placing scheme at once. Frames are allocated, never computed from the original page, so two
+  pages never share a frame.
+\item A core's pages go round-robin over every combination of its units: a core owning two
+  banks and two colours uses all four pairs. The run's \code{PagePlacer:} line reports how many
+  pages each core placed.
+\item Schemes may share address bits; under MCsim's default FR-FCFS mapping the DRAM bank bits
+  overlap the colour bits of a large LLC. The placer then takes the first free frame that is in
+  the core's units for every scheme. A core whose units disagree on a shared bit has no such
+  frame, and the run is refused at startup, naming the core and the schemes.
+\item One page table serves all cores. A shared page has one frame for everyone, so coherence is
+  unaffected; its units come from the first core that touches it. A fill by another core into
+  that page is outside the filling core's units by design: it is counted as
+  \col{SharedOutside}, not as a violation.
+\end{itemize}
+
+\noindent With the placer off, addresses reach the cache unplaced, and a placing scheme counts a
+violation for every fill outside the requester's units. That is the intended way to measure how
+much a workload would need placement.
+
+\section{Enforced at the sender: MSHR and write-back buffer entries}\label{sec:part-sender}
+
+Ways, colours and banks split space. MSHRs and the write-back buffer bound how many misses and
+evictions a cache has in flight, and one core can hold all of them. The \code{mshr} and
+\code{pwb} schemes give each core its own entries. They matter at a shared cache only; at a
+private L1 every entry already belongs to one core.
+
+\Cref{fig:part-gate} shows the gate at work.
+
+\begin{itemize}[nosep,leftmargin=1.2em]
+\item \textbf{An entry holds a unit.} A new MSHR entry takes a free unit its core owns and keeps
+  it until the miss completes. A request from another core that joins an outstanding miss to the
+  same line takes no unit.
+\item \textbf{The gate is at the sender, not the cache.} A snooping LLC must act on requests in
+  bus order, so it never refuses a request the bus has delivered. Instead the LLC installs a
+  demand gate on its bus interface: the request bus puts a core's demand request on the bus only
+  while that core has more free units at the destination bank than demand requests already
+  waiting there. The arbiter (FCFS, RR or TDM) elects each sender's oldest eligible message, so a
+  core without a free unit waits in its own buffer while the others use the bus; under TDM its
+  slot stays idle. Fills, snoops and write-backs are never held.
+\item \textbf{Violations are 0 by construction}, since every request that reaches the cache
+  already has a unit waiting for it.
+\item \textbf{\code{pwb}, \code{requester} mode} charges an evicted line to the core whose fill
+  evicted it. A miss takes its write-back buffer entry only when its data arrives, so the gate
+  also counts the core's open misses: a core with $u$ units has at most $u$ requests queued or in
+  flight at that bank.
+\item \textbf{\code{pwb}, \code{victim} mode} charges the entry to the core that placed the
+  evicted line. The victim is known only at fill time, so nothing can be gated: this mode
+  accounts for who occupies the buffer, it does not isolate.
+\item With \code{cat} masks that overlap, two cores count on the same units. The gate then admits
+  a request only if every group of cores still has as many free units in the union of their masks
+  as requests waiting (Hall's condition), and a new entry takes the free unit that the fewest
+  other cores own.
+\end{itemize}
+
+\noindent The run prints each core's peak entries next to its units.
+
+\begin{figure}[htbp]\centering
+\begin{adjustbox}{max width=\textwidth}\input{figures/tikz/partition-sender-gate}\end{adjustbox}
+\caption{The \code{mshr} demand gate, with illustrative timing: core 0 owns two MSHR units at the LLC, so its third miss waits in its own buffer until the first miss's data frees a unit, while core 1 uses the bus.}
+\label{fig:part-gate}
+\end{figure}
+
+\section{DRAM bank partitions}
+
+\code{dram\_bank} and \code{dram\_bank\_group} split the banks of the MCsim device. The placer
+enforces them like colours. The bank bits are those of the \code{AddressMapping} in the MCsim
+\file{.ini} that \key{mcsim\_scheduler} loads, read through MCsim's own address decode at
+startup, so a changed mapping is followed without a change in \octopus{}. The memory controller
+counts the accesses: a read counts for the core that asked, a write-back for the core the page
+was placed for, since the core that causes an eviction is not the line's owner. These rows
+appear in \file{Partitions.csv} with the cache name \code{DRAM}. The schemes are refused unless
+the main memory is MCsim. MCsim's decode keeps 32 bits of the line address, so addresses above
+bit 38 alias; the bank bits are far below that.
+
+\section{Changing masks at run time}\label{sec:part-cat}
+
+\code{cat} follows Intel's Cache Allocation Technology. Masks are hex capacity bit masks; a mask
+must be one contiguous, non-empty run of bits, as on Intel hardware, unless
+\file{partition[k].contiguous(i),0} lifts the rule (Arm MPAM and AMD allow any mask). With
+disjoint masks, \code{cat} gives the same timing as \code{static} with the same units.
+
+\file{partition[k].schedule(s)} reprograms the masks while the run goes on. Its value is
+\file{<cycle>@<owners>|<cycle>@<owners>|...}, with increasing cycles of the cache's
+clock. As on the hardware, lines in units a core loses stay and still hit, and MSHR and
+write-back buffer entries keep their units; only new fills and new entries follow the new
+masks. A schedule applies to the cache-enforced schemes (\code{way}, \code{mshr}, \code{pwb}):
+a placing scheme places each page once, at its first touch, so a schedule there is refused, as is
+a schedule with any ownership other than \code{cat}.
+
+\section{Reading the report}
+
+At the end of a run with any partition, \file{Partitions.csv} in the report directory has one
+row per cache, partition and core, and the run prints the total number of violations
+(\cref{tab:part-report}).
+
+\begin{table}[htbp]\centering\small
+\caption{The columns of \code{Partitions.csv}.}\label{tab:part-report}
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule column & meaning \\ \midrule
+\col{Cache}, \col{Partition}, \col{Scheme}, \col{Core} & the cache (\code{DRAM} for the DRAM schemes), the partition number $k$, the scheme, the core \\
+\col{Fills} & lines the core installed; for \code{mshr} the misses it opened, for \code{pwb} the evicted lines charged to it, for the DRAM schemes its DRAM accesses \\
+\col{Violations} & fills outside the core's units \\
+\col{SharedOutside} & fills into a page the placer placed for another core (shared data; not a violation) \\
+\col{SharedFills} & fills, or entries, in a unit another core of the run also owns, under the masks in force \\
+\col{EvictedByOther} & the core's lines evicted by another core's fill (cache-space schemes; 0 for entry and DRAM schemes) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+As an example, run \code{cacheb01} on the snoop preset with each core's addresses moved to its
+own region, so that no page is shared, and give core 0 colour 0 and cores 1 to 3 the other three
+colours of the LLC:
+
+\begin{lstlisting}[style=csv]
+-p "llc_controller.m_data_handler.partition[0].scheme(s)=colour"
+-p "llc_controller.m_data_handler.partition[0].owners(s)=0:0;1-3:1-3"
+-p "page_placer(i)=1"
+\end{lstlisting}
+
+\noindent The run places 117 pages per core and reports 0 violations. Core 0 has 9\,008 fills,
+\col{SharedFills} 0 and \col{EvictedByOther} 0: nobody else uses its colour. Cores 1 to 3 share
+three colours, so each of their fills is a \col{SharedFills}, and about 10\,000 of each core's
+lines are evicted by the other two. With the placer off, the same partition reports 21\,261
+violations, 14\,329 of them core 0's, and core 0's lines are evicted 11\,931 times. With
+\code{strict(i),1} the run stops at the first one. \file{test/banking/partition.sh} runs this case
+and every other scheme, on one LLC and on two and four banks, and checks the refusals.
+
+\section{Limits}
+
+\begin{itemize}[nosep,leftmargin=1.2em]
+\item \textbf{gem5 full system.} The guest kernel allocates pages, and the placer is not in that
+  path, so \code{colour}, \code{bank} and the DRAM schemes report violations but are not
+  enforced. \code{way}, \code{mshr} and \code{pwb} do not depend on the page allocator.
+\item \textbf{Shared pages.} A shared page lives in the units of the core that touched it first.
+\item \textbf{Drain order.} A quota bounds how many write-back buffer entries a core holds, not
+  how long they wait: entries are issued oldest first over all cores, then meet MCsim's write
+  batching. A per-core round-robin drain order does not exist yet.
+\item \textbf{Placing schemes are placed once.} A page keeps its frame for the whole run;
+  colours, banks and DRAM banks cannot be reprogrammed by a schedule.
+\end{itemize}
+
+\section{Adding a scheme}
+
+A scheme is one class in \file{src/Partitioning/}: implement \code{name()}, \code{units()} and the
+hooks it needs (\file{restrictVictims} for a cache-enforced scheme; \file{placesAddresses}, \file{unitOf},
+\file{withUnit} and \file{inPartition} for a placing one; \file{allocate}, \file{release} and
+\file{freeUnits} for an entry scheme), register it with
+\file{REGISTER_PARTITION_SCHEME("name", Class)} inside \code{namespace octopus}, and add the file
+to \file{src/Partitioning/CMakeLists.txt}. An ownership registers with
+\file{REGISTER_OWNERSHIP}. No cache, controller, protocol or placer code changes, and the
+contract tests of \file{test/banking/partition.sh} run on the new scheme.
+
+\begin{wherebox}
+\begin{itemize}[nosep,leftmargin=1.2em]
+\item \file{header/Partitioning/Partitioning.h}: \code{PartitionScheme}, \code{Ownership}, \code{PartitionSet}, the registry
+\item \file{src/Partitioning/WayPartition.cpp}, \file{ColourPartition.cpp}, \file{LlcBankPartition.cpp}, \file{DramBankPartition.cpp}, \file{EntryPartition.cpp}: the schemes
+\item \file{src/Partitioning/Partitioning.cpp}, \file{CatOwnership.cpp}: \code{static} and \code{cat}
+\item \file{src/Partitioning/PagePlacer.cpp}, \file{DramMap.cpp}: the page placer and the DRAM bank map
+\item \file{src/CacheDataHandler.cpp}: the keys, \code{finalizePartitions}, \file{Partitions.csv}
+\item \file{docs/LLC_Banking_and_Partitioning_Design.md} section 6: the design and its decisions
+\item \file{test/banking/partition.sh}: the checks
+\end{itemize}
+\end{wherebox}
