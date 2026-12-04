@@ -179,6 +179,25 @@ namespace octopus
         {
             msg.source = Message::Source::LOWER_INTERCONNECT;
             traceMsg("intake-lower", msg);
+            // A response is taken even when the queue is full, so it could overtake a request to
+            // its line that the bus delivered first and that is still waiting for queue room: an
+            // owner's PutM data then reached the snooping LLC before the GetM that had made it
+            // the owner, the LLC ignored the PutM as a non-owner's and parked in IorS_a (#16).
+            // Those requests are queued ahead of the response, past the cap (bounded by the RX).
+            if (!msg.isDemandRequest())
+            {
+                std::vector<Message> ahead;
+                uint64_t key = getAddressKey(msg.addr);
+                m_lower_interface->takeRequestsAhead([&](const Message &q) { return getAddressKey(q.addr) == key; }, ahead);
+                for (Message &q : ahead)
+                {
+                    q.source = Message::Source::LOWER_INTERCONNECT;
+                    traceMsg("intake-ahead", q);
+                    buf.pushBack(q, FRFCFS_State::NonReady, /*force=*/true);
+                    noteQueueArrival(q, buf);
+                    m_requests_taken_ahead++;
+                }
+            }
             // Only demand requests are subject to the queue bound. Responses and
             // service traffic (data fills, write-backs, invalidations) must always
             // be admitted: a full queue of stalled demand requests would otherwise
@@ -226,11 +245,13 @@ namespace octopus
     void BaseController::reportOccupancy(std::ostream &os)
     {
         for (BaseController *c : s_controllers)
-            if (c->m_admit_fail_cycles || c->m_intake_refusals)
+            if (c->m_admit_fail_cycles || c->m_intake_refusals || c->m_requests_taken_ahead)
                 os << "controller " << c->m_id << ": queue peak " << c->m_queue_peak
                    << " of " << c->m_processing_queue_size
                    << ", intake refusals (queue full) " << c->m_intake_refusals
-                   << ", admit-fail cycles (MSHR/PWB full) " << c->m_admit_fail_cycles << std::endl;
+                   << ", admit-fail cycles (MSHR/PWB full) " << c->m_admit_fail_cycles
+                   << (c->m_requests_taken_ahead ? ", requests queued ahead of a response " + std::to_string(c->m_requests_taken_ahead) : std::string())
+                   << std::endl;
     }
 
     void BaseController::dataArrayReadFailed(const char *where, const Message *msg)

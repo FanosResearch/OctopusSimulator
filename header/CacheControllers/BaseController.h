@@ -72,6 +72,7 @@ namespace octopus
         // demand queue was at its bound, and the queue's peak occupancy.
         uint64_t m_admit_fail_cycles = 0;
         uint64_t m_intake_refusals = 0;
+        uint64_t m_requests_taken_ahead = 0;   // queued ahead of a later response to their line (#16)
         int m_queue_peak = 0;
         static std::vector<BaseController *> s_controllers;   // every controller built, for the report
 

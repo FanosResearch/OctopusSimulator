@@ -8,6 +8,8 @@
 
 #include "../../header/Interconnect/TripleBusInterface.h"
 
+#include <algorithm>
+
 namespace octopus
 {
     TripleBusInterface::TripleBusInterface(int id, int buffer_max_size) : BusInterface(id, buffer_max_size)
@@ -35,6 +37,19 @@ namespace octopus
         }
         m_service_selected = false;
         return BusInterface::peekMessage(out_msg);
+    }
+
+    void TripleBusInterface::takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out)
+    {
+        // A service message is handed out only ahead of every queued request (peekMessage): nothing is ahead of it.
+        if (m_service_selected || m_buffer_selector != 1 || m_rx_response_seq.empty())
+            return;
+        vector<std::pair<uint64_t, Message>> got;
+        takeAhead(m_rx_request_buffer, m_rx_request_seq, m_rx_response_seq[0], match, got);
+        takeAhead(m_rx_service_buffer, m_rx_service_seq, m_rx_response_seq[0], match, got);
+        std::sort(got.begin(), got.end(), [](const std::pair<uint64_t, Message> &a, const std::pair<uint64_t, Message> &b) { return a.first < b.first; });
+        for (auto &g : got)
+            out.push_back(g.second);
     }
 
     void TripleBusInterface::popFrontMessage()

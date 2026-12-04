@@ -111,6 +111,30 @@ namespace octopus
         return false;
     }
 
+    void BusInterface::takeAhead(vector<Message> &buf, vector<uint64_t> &seqs, uint64_t before,
+                                 const std::function<bool(const Message &)> &match, vector<std::pair<uint64_t, Message>> &got)
+    {
+        for (size_t i = 0; i < buf.size() && seqs[i] < before;)
+            if (match(buf[i]))
+            {
+                got.emplace_back(seqs[i], buf[i]);
+                buf.erase(buf.begin() + i);
+                seqs.erase(seqs.begin() + i);
+            }
+            else
+                i++;
+    }
+
+    void BusInterface::takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out)
+    {
+        if (m_buffer_selector != 1 || m_rx_response_seq.empty())
+            return;   // the peeked message is a request: the request RX is already in order
+        vector<std::pair<uint64_t, Message>> got;
+        takeAhead(m_rx_request_buffer, m_rx_request_seq, m_rx_response_seq[0], match, got);
+        for (auto &g : got)
+            out.push_back(g.second);
+    }
+
     void BusInterface::getCongregatedBuffers(vector<CommunicationInterface *>& interfaces, bool request_buffer, vector<vector<Message>*>* buffers)
     {
         for(int i = 0; i < (int)interfaces.size(); i++)
