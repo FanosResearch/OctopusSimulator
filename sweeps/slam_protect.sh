@@ -17,7 +17,9 @@
 # Env: GEM5 (gem5.opt with Octopus+ATP), LIB (libOctopus.so dir, put on LD_LIBRARY_PATH),
 #      RES (gem5 resources), MIN_FREE_GB (memory gate, default 22), GAP (s between launches, 600),
 #      EXTRA (more fs_arm.py arguments, e.g. --max-ticks 20000000000 for a 20 ms smoke test),
-#      MAX_GEM5 (launch only while fewer gem5.opt processes run, default 6).
+#      MAX_GEM5 (launch only while fewer gem5.opt processes run, default 6),
+#      IMG (disk image under RES that the checkpoint was taken on, default arm-ubuntu-22.04-trim-v102.img;
+#      arm-ubuntu-22.04-trim-v102-exit1s.img = node end-of-sequence wait capped at 1 s).
 # A full run with the fixed library (stable a31d38aa) stays near 13 GB; before that fix the
 # ATP runs leaked to 21-30 GB.
 set -eu
@@ -25,6 +27,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GEM5="${GEM5:-$ROOT/../gem5-slam/build/ARM/gem5.opt}"
 LIB="${LIB:-$ROOT/build-remap}"
 RES="${RES:-$HOME/gem5-resources}"
+IMG="${IMG:-arm-ubuntu-22.04-trim-v102.img}"   # must be the image the checkpoint was taken on
 MIN_FREE_GB="${MIN_FREE_GB:-22}"; GAP="${GAP:-600}"; EXTRA="${EXTRA:-}"; MAX_GEM5="${MAX_GEM5:-6}"
 OUT="$1"; shift
 
@@ -75,7 +78,7 @@ for r in "$@"; do
   first=0
   d="$OUT/$r"; mkdir -p "$d"; echo "$a" > "$d/params.txt"
   ( cd "$ROOT" && eval "LD_LIBRARY_PATH=$LIB /usr/bin/time -f '%e s wall' -o $d/wall.txt $GEM5 -re -d $d gem5/configs/fs_arm.py \
-      --resources $RES --image arm-ubuntu-22.04-trim-v102.img --clip 3s --octopus-config MultiCoreSystem_gem5_nano \
+      --resources $RES --image $IMG --clip 3s --octopus-config MultiCoreSystem_gem5_nano \
       --cpu-freq 1.43GHz --checkpoint $RES/v102/ov2_start_trim_3s_v102_4s5_rate2 $a $EXTRA" > "$d/launch.log" 2>&1 & )
   echo "$(date '+%F %T') launched $r ($(free_gb) GB free)"
 done
