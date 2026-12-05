@@ -42,6 +42,11 @@ namespace ns3
            
         clk_in_slot_lower = 0;
         message_available_lower = false;
+        // Fix: the upper (memory->LLC) slot state was left uninitialized. A garbage
+        // clk_in_slot_upper/message_available_upper can make the first slot "send" a
+        // default-constructed elected_msg_upper (found by UBSan: load of bool value 190).
+        clk_in_slot_upper = 0;
+        message_available_upper = false;
         
         vector<CommunicationInterface *> lower_interfaces;
         for(int i = 0; i < (int) lower_level_ids->size(); i++)
