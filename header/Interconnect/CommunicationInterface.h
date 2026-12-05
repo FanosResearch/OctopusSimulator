@@ -127,6 +127,13 @@ public:
         return source == Source::LOWER_INTERCONNECT && data == NULL &&
                (complementary_value == 0 || complementary_value == 1);
     }
+
+    // A back-invalidation (INV = 10), carrying no data (stable 3b723a6). Ordered together with
+    // demand requests under the per-line FCFS gate of FRFCFS_Buffer.
+    bool isInvalidation() const
+    {
+        return complementary_value == 10 && data == NULL;
+    }
 };
 
 class CommunicationInterface

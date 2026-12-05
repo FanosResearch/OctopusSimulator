@@ -46,7 +46,8 @@ namespace ns3
         m_processing_queue =
             new FRFCFS_Buffer<Message, CoherenceProtocolHandler>(&CoherenceProtocolHandler::getRequestState,
                                                                  m_protocol,
-                                                                 cacheXml.GetNPendReq());
+                                                                 cacheXml.GetNPendReq(),
+                                                                 ~(uint64_t)(m_cache_line_size - 1)); // per-line FCFS gate
         if (cacheXml.GetmemArb() == "RR")                                                                 
             m_data_access_arbiter = (private_caches_id == NULL) ? NULL : new RRArbiter(private_caches_id, cacheXml.GetDataAccessLatency());
         else if (cacheXml.GetmemArb() == "RROF")
@@ -88,7 +89,8 @@ namespace ns3
         m_processing_queue =
             new FRFCFS_Buffer<Message, CoherenceProtocolHandler>(&CoherenceProtocolHandler::getRequestState,
                                                                  m_protocol,
-                                                                 cacheXml.GetNPendReq());
+                                                                 cacheXml.GetNPendReq(),
+                                                                 ~(uint64_t)(m_cache_line_size - 1)); // per-line FCFS gate
                                                                          
         if (cacheXml.GetmemArb() == "RR")                                                                 
             m_data_access_arbiter = (private_caches_id == NULL) ? NULL : new RRArbiter(private_caches_id, cacheXml.GetDataAccessLatency());
