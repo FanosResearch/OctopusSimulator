@@ -27,12 +27,12 @@ namespace MCsim
 			unsigned sa = request->subArray;
 
 			// Crack the request to the DRAM command depending on being open or close
-			if (!open && !first[request->bank])
+			if (!open && !isFirstAccess(request->bank))
 			{ // Assuming the initial state of the banks in device is idle
 				commandBuffer.push(new BusPacket(PRE, id, address, col, row, bank, rank, sa, NULL, 0, request->reqID, dataBusSize));
 				commandBuffer.push(new BusPacket(ACT, id, address, col, row, bank, rank, sa, NULL, 0, request->reqID, dataBusSize));
 			}
-			else if (!open && first[request->bank])
+			else if (!open && isFirstAccess(request->bank))
 			{
 				commandBuffer.push(new BusPacket(ACT, id, address, col, row, bank, rank, sa, NULL, 0, request->reqID, dataBusSize));
 				first[request->bank] = false;

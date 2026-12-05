@@ -28,7 +28,7 @@ namespace MCsim
 			unsigned bank = request->bank;
 			unsigned row = request->row;
 			unsigned col = request->col;
-			if (!open && !first[request->bank])
+			if (!open && !isFirstAccess(request->bank))
 			{
 				if (actdefine == 0)
 				{
@@ -41,7 +41,7 @@ namespace MCsim
 					commandBuffer.push(new BusPacket(ACT_W, id, address, 0, row, bank, rank, 0, NULL, 0));
 				}
 			}
-			else if (!open && first[request->bank])
+			else if (!open && isFirstAccess(request->bank))
 			{
 				if (actdefine == 0)
 				{
