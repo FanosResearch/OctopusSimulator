@@ -1,0 +1,33 @@
+% Where each partition scheme is enforced, from the cores to DRAM.
+\begin{tikzpicture}[font=\sffamily\scriptsize, >=Latex, node distance=4mm and 6mm,
+  b/.style={draw=octrule, fill=octmem, rounded corners=2pt, inner sep=4pt, align=center, minimum height=9mm},
+  core/.style={b, fill=white, minimum width=9mm},
+  bus/.style={b, fill=octio, draw=octpurple, minimum width=78mm},
+  pin/.style={draw=octamber, fill=octctl, rounded corners=2pt, inner sep=3pt, align=left, font=\sffamily\scriptsize, text width=52mm},
+  w/.style={->, thick, octink}, pl/.style={octamber, thick, densely dashed}]
+  % cores and the trace path
+  \node[core] (c0) {C0};
+  \node[core, right=of c0] (c1) {C1};
+  \node[core, right=of c1] (c2) {C2};
+  \node[core, right=of c2] (c3) {C3};
+  \node[b, fill=octctl, draw=octamber, below=5mm of $(c1)!0.5!(c2)$, minimum width=78mm] (pp) {\textbf{page placer} (trace path, \code{page\_placer(i),1}): a page's first access gets a frame};
+  \node[b, below=5mm of pp.south -| c0] (l0) {L1};
+  \node[b, below=5mm of pp.south -| c1] (l1) {L1};
+  \node[b, below=5mm of pp.south -| c2] (l2) {L1};
+  \node[b, below=5mm of pp.south -| c3] (l3) {L1};
+  \foreach \i in {0,...,3} { \draw[w] (c\i) -- (c\i |- pp.north); \draw[w] (l\i |- pp.south) -- (l\i); }
+  \node[bus, below=5mm of $(l1)!0.5!(l2)$] (rb) {\textbf{request bus}: arbiter elects each core's oldest \emph{eligible} request};
+  \foreach \i in {0,...,3} \draw[w] (l\i) -- (l\i |- rb.north);
+  \node[b, below=12mm of rb, minimum width=78mm, align=center] (llc) {\textbf{LLC} (one or more banks)\\fill: victim way chosen among the requester's ways \quad MSHRs \quad write-back buffer};
+  \draw[w] (rb) -- (llc);
+  \node[bus, below=6mm of llc] (mb) {\textbf{memory bus}};
+  \draw[w] (llc) -- (mb);
+  \node[b, fill=white, below=6mm of mb, minimum width=78mm] (dram) {\textbf{MCsim}: DRAM bank groups and banks; counts each access against its core};
+  \draw[w] (mb) -- (dram);
+  % pins
+  \node[pin, right=10mm of pp] (p1) {\textbf{at the source}\\\code{colour}, \code{bank}, \code{dram\_bank}, \code{dram\_bank\_group}: the frame's address bits are in the core's units};
+  \node[pin, right=10mm of rb] (p2) {\textbf{at the sender}\\\code{mshr}, \code{pwb}: a demand request waits in its core's buffer until the core has a free unit at the LLC bank};
+  \node[pin, right=10mm of llc] (p3) {\textbf{in the cache}\\\code{way}: empty-way search and replacement restricted to the core's ways};
+  \node[pin, right=10mm of dram, fill=white, draw=octquiet] (p4) {\textbf{counted only}\\the DRAM rows of \code{Partitions.csv}};
+  \draw[pl] (p1) -- (pp); \draw[pl] (p2) -- (rb); \draw[pl] (p3) -- (llc); \draw[octquiet, densely dashed] (p4) -- (dram);
+\end{tikzpicture}

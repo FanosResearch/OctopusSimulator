@@ -1,8 +1,11 @@
 # LLC Banking and Cache Partitioning: Design
 
-Status: design, not implemented. Branch `llc-banking`, based on `stable` (7afa2659).
+Status: implemented on `stable` (merged from `llc-banking`): steps A1, B1 to B7 and P1 to P9 of section 7.
+P10 is optional and not built. The user guide is chapter 13 of the reference manual
+(`docs/manual/`), the configuration summary is the predictable-caching section of
+`SUPPORTED_CONFIGURATIONS.md`, and `test/banking/partition.sh` checks every scheme.
 
-This document plans three connected features for the bus-based system on `stable`:
+This document is the design record of three connected features for the bus-based system on `stable`:
 
 1. A multi-bank LLC, for snooping and directory protocols, without the NoC work.
 2. One address-mapping component (`AddressMap`) that every cache uses for set, tag, bank and colour.
@@ -314,6 +317,11 @@ Every scheme answers:
 
 They are composed, not inherited, so any ownership type works with any scheme.
 
+The sketch below is the interface as first designed. The interface in the code
+(`header/Partitioning/Partitioning.h`) grew from it: `Ownership` answers `owns(core, unit)` after
+`configure(owners, units)` instead of returning a mask, and `PartitionScheme` gained the placing,
+entry and reporting hooks of sections 6.6 to 6.11.
+
 ```cpp
 class Ownership {                                   // who
 public:
@@ -535,7 +543,7 @@ in use, whoever holds them (`CacheController::canAdmitRequest`; the run's "admit
 (MSHR/PWB full)" counter). These two schemes give each core its own entries. They matter only at
 a shared cache; on a private L1 every entry already belongs to one core.
 
-State of the code (2026-11-24):
+State of the code before P7 (2026-11-24), which the design below changed:
 
 - `PartitionScheme::admit` exists but nothing calls it.
 - MSHRs are the controller's `m_pending_requests`, one entry per line address: a new key is a new
@@ -665,7 +673,7 @@ Each step is one commit with its gate. Steps B (banking) and P (partitioning) sh
 | P2 | violation counting and report; `strict` | contract tests |
 | P3 | `ColourPartition` + `PagePlacer` | per-core sets confined to owned colours; zero violations with the placer on |
 | P4 | `LlcBankPartition` | added without touching any file outside its own (modularity check) |
-| D1 | docs: `SUPPORTED_CONFIGURATIONS.md`, manual section, presets | |
+| D1 | docs: `SUPPORTED_CONFIGURATIONS.md`, manual chapter (`docs/manual/chapters/12b-partitioning.tex`), presets | |
 | P5 | joint placement in `PagePlacer` (section 6.6): one frame for all placing schemes; refuse only a core with no common frame | `partition.sh` unchanged; unit test: two placing schemes on overlapping bits place every page inside both, an infeasible ownership is refused with a message (colours and LLC banks are disjoint by construction, so the first real overlap is P6) |
 | P6 | `DramBankPartition` (section 6.9) | DRAM-bank confinement per core on private traces, zero violations with the placer on; colour + DRAM bank under the default FRFCFS mapping; a changed `AddressMapping` followed; refused without MCsim; regression byte-identical |
 | P7 | stateful `allocate`/`release`/`freeUnits` in `PartitionScheme` and `PartitionSet`, called from the `m_pending_requests` insert/erase; the LLC's demand gate consulted by the request bus and its arbiters; `MshrPartition` (`mshr`) in a new file (section 6.10) | regression and `banked.sh` byte-identical with no scheme; with `mshr`, every core's peak entries <= its units; a streaming core no longer delays a victim core's misses on MSHRs (victim core's worst-case latency drops); refused when `num_mshr` is -1 |

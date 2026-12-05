@@ -1,6 +1,6 @@
 # The Octopus reference manual
 
-`octopus-manual.pdf` is the book-form reference for the simulator: fifteen chapters and four
+`octopus-manual.pdf` is the book-form reference for the simulator: sixteen chapters and four
 appendices, every figure in `docs/imgs/` plus the ones drawn here, the configuration keys and
 the shipped FSM tables generated from the tree at build time. The PDF is committed so that
 nobody needs TeX to read it; rebuild it when the sources or the figures change.
@@ -55,9 +55,10 @@ A change to one of these documents is a change to that chapter.
 | 10 Configuration | `docs/Architecture.md` §8, `sweeps/README.md` |
 | 11 Monitoring | `docs/Logger.md`, `docs/Debugger.md`, `docs/Trace.md`, `docs/Visualizer.md` |
 | 12 Tasks and the demo | `docs/Tasks.md`, `demo/README.md` |
-| 13 Extending Octopus | `docs/Architecture.md` §10 |
-| 14 Integration modes | `docs/Architecture.md` §9, `README.md` (gem5), `gem5/`, `configuration/SystemConfigurations/MultiCoreSystem_gem5.csv` |
-| 15 Evaluation | `REPRODUCIBILITY.md`, `results/README.md` (placeholder until the sweeps are re-run) |
+| 13 Partitioning | `docs/LLC_Banking_and_Partitioning_Design.md` §6, `SUPPORTED_CONFIGURATIONS.md` (predictable caching), `test/banking/partition.sh` |
+| 14 Extending Octopus | `docs/Architecture.md` §10 |
+| 15 Integration modes | `docs/Architecture.md` §9, `README.md` (gem5), `gem5/`, `configuration/SystemConfigurations/MultiCoreSystem_gem5.csv` |
+| 16 Evaluation | `REPRODUCIBILITY.md`, `results/README.md` (placeholder until the sweeps are re-run) |
 | A, B | generated from `configuration/**/*.csv` and `Protocols_FSM/*.csv` |
 | C | `run_octopus.sh`, `octoviz.sh`, `sweeps/`, `scripts/`, the `OCTOPUS_*` switches |
 | D | `docs/Logger.md` §7, `docs/Tasks.md`, `docs/Trace.md` |

@@ -188,6 +188,15 @@ public:
     bool admitsDemand(const Message &m) const { return !m_demand_gate || m_demand_gate(m); }
     virtual int countRxDemand(const std::function<bool(const Message &)> &match) const { return 0; }
 
+    // Per-line delivery order with a capped processing queue. A demand request that finds the
+    // queue full stays in the request RX (and a back-invalidation stays behind it), but a
+    // response is always taken, so a queue of stalled requests can drain. A response the bus
+    // delivered after a request or invalidation to the same line must not reach the controller
+    // first: the other snoopers already acted on it (#16, #17). Called after peekMessage returned
+    // a response, this removes the messages that match and that the bus delivered before it,
+    // oldest first, for the controller to queue ahead of it.
+    virtual void takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out) {}
+
     virtual bool rollback(uint64_t address, uint64_t mask, Message *out_msg) { return false; }
     
     virtual bool operator == (CommunicationInterface const& a) const

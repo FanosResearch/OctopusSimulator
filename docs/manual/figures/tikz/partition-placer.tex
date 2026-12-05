@@ -1,0 +1,38 @@
+% The page placer with a colour partition: core 0 owns colour 0, core 1 colours 1-3. Pages get
+% fresh frames of the core's colours, round-robin; a shared page takes the first toucher's colour.
+\begin{tikzpicture}[font=\sffamily\scriptsize, >=Latex,
+  pg/.style={draw=octrule, rounded corners=1.5pt, minimum width=19mm, minimum height=5.5mm, inner sep=1pt},
+  fr/.style={draw=octrule, minimum width=13mm, minimum height=5.5mm, inner sep=1pt, fill=white},
+  hd/.style={font=\sffamily\scriptsize\bfseries, text=octink},
+  m0/.style={->, thick, octteal}, m1/.style={->, thick, octamber}, ms/.style={->, thick, octamber, densely dashed}]
+  % frames by colour, two per colour
+  \foreach \c/\x/\own in {0/4.4/C0, 1/5.9/C1, 2/7.4/C1, 3/8.9/C1} {
+    \node[hd] at (\x, 0.75) {colour \c};
+    \node[text=octquiet] at (\x, 0.4) {owner \own};
+    \foreach \r in {0,1} \node[fr] (f\c\r) at (\x, -0.25-0.75*\r) {};
+  }
+  % pages, in first-touch order
+  \node[hd] at (0, 0.75) {pages, in first-touch order};
+  \node[pg, fill=octteal!20]  (a0) at (0, -0.25) {1: C0 page A};
+  \node[pg, fill=octteal!20]  (a1) at (0, -1.0)  {2: C0 page A$'$};
+  \node[pg, fill=octamber!20] (b0) at (0, -1.75) {3: C1 page B};
+  \node[pg, fill=octamber!20] (s)  at (0, -2.5)  {4: shared page S};
+  \node[pg, fill=octamber!20] (b1) at (0, -3.25) {5: C1 page B$'$};
+  % placements: colour 0 for core 0, colours 1, 2, 3 in turn for core 1
+  \node[fr, fill=octteal!20]  at (f00) {A};
+  \node[fr, fill=octteal!20]  at (f01) {A$'$};
+  \node[fr, fill=octamber!20] at (f11) {B};
+  \node[fr, fill=octamber!20] at (f21) {S};
+  \node[fr, fill=octamber!20] at (f31) {B$'$};
+  \draw[m0] (a0.east) -- (f00.west);
+  \draw[m0] (a1.east) -- (f01.west);
+  \draw[m1] (b0.east) to[out=0, in=-90] (f11.south);
+  \draw[ms] (s.east)  to[out=0, in=-90] (f21.south);
+  \draw[m1] (b1.east) to[out=0, in=-90] (f31.south);
+  % note
+  \node[draw=octamber, fill=octctl, rounded corners=2pt, align=left, text width=118mm, anchor=north west, inner sep=3pt] at (-1.0, -3.8)
+    {Core 1's pages go round-robin over its colours 1, 2, 3. Core 1 touches S first, so S takes the next of
+     core 1's colours, colour 2, for every core: one page table, one frame, coherence unchanged. Core 0's
+     fills of S are counted as \textsf{SharedOutside}, not as violations. Only the colour bits of an
+     address change; the offset in the page is kept.};
+\end{tikzpicture}

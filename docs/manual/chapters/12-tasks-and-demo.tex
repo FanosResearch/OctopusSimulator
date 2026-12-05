@@ -77,11 +77,10 @@ llc_controller.m_data_handler.way_partition(s),0:0;1-3:1
 
 The format is \code{<cores>:<ways>;\ldots} with \code{a-b} ranges. A listed core's fills are
 installed in, and evict from, its own ways only; cores not listed share the ways nobody claimed,
-so \code{0:0} alone reserves way 0 for core 0 and leaves the rest to everyone else. It is
-implemented in the data handler --- the empty-way search and the replacement candidate are
-restricted to the requester's mask, and the controller names the requester while a fill is
-installed --- with masked candidates in the LRU and random policies. Empty means no
-partitioning, byte-identical to before. With \code{0:0} on the 2-way LLC the demo's task under
+so \code{0:0} alone reserves way 0 for core 0 and leaves the rest to everyone else. The key is
+the shortest form of the \code{way} scheme of the partitioning framework (\cref{ch:partitioning}):
+the empty-way search and the replacement candidate are restricted to the requesting core's ways.
+Empty means no partitioning, byte-identical to a run without it. With \code{0:0} on the 2-way LLC the demo's task under
 full contention runs exactly as it does alone.
 
 \section{The demo}
@@ -129,7 +128,7 @@ configurations under \file{gem5/configs/}.
 \begin{wherebox}
 \begin{itemize}[nosep,leftmargin=1.2em]
 \item \file{src/CPU.cpp} --- \code{periodicLogic}
-\item \file{src/CacheDataHandler.cpp} --- way partitioning
+\item \file{src/Partitioning/WayPartition.cpp}: way partitioning (\cref{ch:partitioning})
 \item \file{docs/Tasks.md} --- the task layer as a reference
 \item \file{demo/run_acts.sh} --- the three acts
 \item \file{demo/tasks/} --- the task programs
