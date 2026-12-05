@@ -25,6 +25,7 @@ namespace MCsim
 		unsigned int get_Rank();
 		unsigned int get_BankGroup();
 		unsigned int get_Bank();
+		unsigned int get_SubArray();
 		unsigned long get_Row();
 		unsigned long get_Column();
 

@@ -145,6 +145,10 @@ void MemoryController::connectMemoryDevice(MemoryDevice *memDev)
 	memTable[Rank] = memoryDevice->get_Rank();
 	memTable[BankGroup] = memoryDevice->get_BankGroup();
 	memTable[Bank] = memoryDevice->get_Bank();
+	// SubArray was never set: AddressMapping takes log2(memTable[SubArray]) address bits for it
+	// (format 012345), so its width came from uninitialized memory. DDR3/DDR4 have no subarray
+	// level (subArrays = 1, zero bits).
+	memTable[SubArray] = memoryDevice->get_SubArray();
 	memTable[Row] = memoryDevice->get_Row();
 	memTable[Column] = memoryDevice->get_Column();
 

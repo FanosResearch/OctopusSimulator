@@ -56,6 +56,10 @@ unsigned int MemoryDevice::get_Bank()
 {
 	return banks;
 }
+unsigned int MemoryDevice::get_SubArray()
+{
+	return subArrays;
+}
 unsigned long MemoryDevice::get_Row()
 {
 	return rows;
