@@ -52,6 +52,7 @@ namespace ns3
     protected:
         bool clk_run;
         uint64_t current_time;
+        uint64_t next_obj_id = 0; // registration order: same-cycle tie-break
 
         std::vector<ClockedObj*> clock_triggers;
         std::map<EventKey, ClockedObj*> events; //time stamp is the key, and the value is a clocked object
