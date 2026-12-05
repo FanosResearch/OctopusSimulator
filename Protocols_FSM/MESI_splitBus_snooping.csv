@@ -48,6 +48,7 @@ StateNum,State,,,,,,,,,,,,,
 20,II_a,,,,,,,,,,,,,
 21,E,,,,,,,,,,,,,
 22,IES_d,,,,,,,,,,,,,
+23,IES_dI,,,,,,,,,,,,,
 ,,,,,,,,,,,,,,
 State,stable,isDataValid,Load,Store,Replacement,Own_GetS,Own_GetM,Own_PutM,Other_GetS,Other_GetM,Other_PutM,OwnData,Invalidation,OwnData_Execlusive
 I,1,0,GetS/IS_ad,GetM/IM_ad,,Fault/,Fault/,Fault/,,,,Fault/,,Fault/
@@ -72,4 +73,5 @@ M,1,1,Hit/,Hit/,PutM/MI_a,Fault/,Fault/,Fault/,Data2Both/S,Data2Req/I,,Fault/,Da
 MI_a,0,1,Hit/,Hit/,Stall/,Fault/,Fault/,Data2Req/I,Data2Both/II_a,Data2Req/II_a,,Fault/,Data2Req/II_a,Fault/
 II_a,0,1,Stall/,Stall/,Stall/,Fault/,Fault/,I,,,,Fault/,,Fault/
 E,1,1,Hit/,Hit/M,PutM/MI_a,Fault/,Fault/,Fault/,Data2Both/S,Data2Req/I,,Fault/,Data2Req/I,Fault/
-IES_d,0,1,Stall/,Stall/,Stall/,Fault/,Fault/,Fault/,,SaveReq/IS_dI,,Hit/removeSavedReq/S,IS_dI,Hit/Data2Both/S
+IES_d,0,1,Stall/,Stall/,Stall/,Fault/,Fault/,Fault/,,IES_dI,,Hit/removeSavedReq/S,IS_dI,Hit/Data2Both/S
+IES_dI,0,1,Stall/,Stall/,Stall/,Fault/,Fault/,Fault/,,,,Hit/removeSavedReq/S,IS_dI,Hit/Data2Both/I
