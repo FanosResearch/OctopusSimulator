@@ -46,6 +46,9 @@ namespace octopus
         {
             if(returned_msg.data != NULL)
             {
+                // the write never reaches memory: the refilled line is dirty
+                if (returned_msg.kind == Message::K_MEM_WRITE)
+                    m_cancelled_mem_writes.insert(getAddressKey(returned_msg.addr));
                 msg->copy(returned_msg.data);
                 msg->kind = Message::K_FILL_ROLLBACK;
                 m_upper_interface->pushMessage2RX(*msg, MessageType::DATA_RESPONSE);
@@ -77,13 +80,22 @@ namespace octopus
             return;
         }
 
+        if (dropCleanWriteBack(msg))
+        {
+            delete msg;
+            return;
+        }
+
         if(msg->data == NULL)
         {
             if(!checkReadinessOfCache(*msg, ControllerAction::Type::WRITE_BACK, data_ptr))
                 return;
             GenericCacheLine cache_line;
             if (m_data_handler->readCacheLine(msg->addr, &cache_line) && cache_line.m_data != NULL)
+            {
                 msg->copy(cache_line.m_data);
+                msg->dirty = msg->dirty || cache_line.dirty;
+            }
             else
                 dataArrayReadFailed("performWriteBack", msg);
         }

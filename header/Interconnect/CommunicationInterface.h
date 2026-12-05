@@ -54,6 +54,9 @@ public:
                           // (FwdGetS/FwdGetM) and the acknowledgements (InvAck, PutAck)
                           K_PUTS, K_FWD, K_ACK };
     uint8_t kind = K_UNKNOWN;
+    // the data is newer than memory's copy: the sender's line was dirty (GenericCacheLine::dirty) or the data
+    // came from such a message. Set where a cache copies its line into a message; ORed into the receiver's bit
+    bool dirty = false;
 
     Message(uint64_t msg_id = 0, uint64_t addr = 0, uint64_t cycle = 0, uint64_t complementary_value = 0, uint16_t owner = 0)
     {
@@ -93,6 +96,7 @@ public:
         to = M2.to;
         data_size = M2.data_size;
         kind = M2.kind;
+        dirty = M2.dirty;
 
         if (M2.data != NULL)
             this->copy(M2.data, M2.data_size);
@@ -183,6 +187,15 @@ public:
     bool m_demand_gating = false;
     bool admitsDemand(const Message &m) const { return !m_demand_gate || m_demand_gate(m); }
     virtual int countRxDemand(const std::function<bool(const Message &)> &match) const { return 0; }
+
+    // Per-line delivery order with a capped processing queue. A demand request that finds the
+    // queue full stays in the request RX (and a back-invalidation stays behind it), but a
+    // response is always taken, so a queue of stalled requests can drain. A response the bus
+    // delivered after a request or invalidation to the same line must not reach the controller
+    // first: the other snoopers already acted on it (#16, #17). Called after peekMessage returned
+    // a response, this removes the messages that match and that the bus delivered before it,
+    // oldest first, for the controller to queue ahead of it.
+    virtual void takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out) {}
 
     virtual bool rollback(uint64_t address, uint64_t mask, Message *out_msg) { return false; }
     

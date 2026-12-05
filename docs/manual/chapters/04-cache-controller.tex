@@ -103,7 +103,7 @@ auditable: an incomplete table fails loudly, on the first trace that exercises t
   data, the moment its way is needed, and leaves for memory later as a separate transaction.
   \key{m\_data\_handler.pwb\_size} bounds it.
 \item \textbf{Replacement.} LRU, FIFO or random, chosen per controller; under way partitioning
-  (\cref{ch:tasks-and-demo}) a core's fills install into, and evict from, its own ways only.
+  (\cref{ch:partitioning}) a core's fills install into, and evict from, its own ways only.
 \end{itemize}
 
 A line that currently sits in the MSHR or the write-back buffer is read without waiting for the

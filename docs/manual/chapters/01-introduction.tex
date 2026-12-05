@@ -77,7 +77,7 @@ Verification & auditable CSV FSMs; undefined transitions halt the run; determini
 coherence & snoop and directory MSI, MESI, MOESI as CSV FSMs with stable and transient states (\cref{ch:coherence-engine}); the predictable protocols listed below in research configurations \\
 interconnect & point-to-point, unified, split and triple bus, mesh, single-switch NoC (\cref{ch:interconnects}) \\
 arbitration & FCFS, round-robin, TDM on every shared lane and on the LLC port \\
-cache hierarchy & any depth, private or shared, non-blocking with MSHRs and write-back buffers, allocate-on-fill; LRU, FIFO, random replacement; way partitioning \\
+cache hierarchy & any depth, private or shared, non-blocking with MSHRs and write-back buffers, allocate-on-fill; LRU, FIFO, random replacement; way, page-colour, LLC-bank, DRAM-bank, MSHR and write-back buffer partitioning (\cref{ch:partitioning}) \\
 main memory & a fixed-latency model, or cycle-accurate DDR4 through MCsim with twenty schedulers (\cref{ch:main-memory}) \\
 operating modes & standalone trace replay or periodic tasks; full system behind gem5 with Arm cores under Linux (\cref{ch:integration-modes}) \\
 monitoring & the Logger, the Debugger, the raw trace and the visualizer (\cref{ch:monitoring}) \\

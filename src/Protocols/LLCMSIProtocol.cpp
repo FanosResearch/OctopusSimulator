@@ -162,7 +162,10 @@ namespace octopus
                 // For an eviction of a line the LLC does hold (I/S + Replacement),
                 // msg.data is NULL and performWriteBack reads the resident copy.
                 if (msg.data != NULL)
+                {
                     ((Message *)controller_action.data)->copy(msg.data);
+                    ((Message *)controller_action.data)->dirty = msg.dirty;
+                }
                 ((Message *)controller_action.data)->kind = Message::K_MEM_WRITE;
                 break;
 

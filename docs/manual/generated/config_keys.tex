@@ -449,6 +449,7 @@ llc\_\allowbreak{}controller.\allowbreak{}line\_\allowbreak{}interlock\index[cfg
 llc\_\allowbreak{}controller.\allowbreak{}arbiter\_\allowbreak{}type\index[cfg]{llc\_controller.arbiter\_type@\code{llc\_controller.arbiter\_type}} & string & \texttt{FCFSArbiter} &  \\
 llc\_\allowbreak{}controller.\allowbreak{}arbiter\_\allowbreak{}candidates\_\allowbreak{}ids\index[cfg]{llc\_controller.arbiter\_candidates\_ids@\code{llc\_controller.arbiter\_candidates\_ids}} & int list & \texttt{0,\allowbreak{} 1,\allowbreak{} 2,\allowbreak{} 3,\allowbreak{} 4,\allowbreak{} 5,\allowbreak{} 6,\allowbreak{} 7} &  \\
 main\_\allowbreak{}memory\_\allowbreak{}type\index[cfg]{main\_memory\_type@\code{main\_memory\_type}} & string & \texttt{MCsim} & DDR4-2400 model (MCsimInterface) \\
+mcsim\_\allowbreak{}core\_\allowbreak{}clock\_\allowbreak{}mhz\index[cfg]{mcsim\_core\_clock\_mhz@\code{mcsim\_core\_clock\_mhz}} & int & \texttt{3000} & Core clock MCsim converts DRAM cycles against: the gem5 CPU clock (fs\_arm.py and se\_arm.py clk\_freq 3GHz). Default 2400 \\
 m\_\allowbreak{}main\_\allowbreak{}memory.\allowbreak{}m\_\allowbreak{}llc\_\allowbreak{}id\index[cfg]{m\_main\_memory.m\_llc\_id@\code{m\_main\_memory.m\_llc\_id}} & int & \texttt{10} &  \\
 m\_\allowbreak{}main\_\allowbreak{}memory.\allowbreak{}m\_\allowbreak{}id\index[cfg]{m\_main\_memory.m\_id@\code{m\_main\_memory.m\_id}} & int & \texttt{100} &  \\
 cache\_\allowbreak{}controller\allowbreak{}[*].\allowbreak{}dprint.\allowbreak{}enable\index[cfg]{cache\_controller[*].dprint.enable@\code{cache\_controller[*].dprint.enable}} & int & \texttt{0} &  \\
@@ -473,6 +474,7 @@ processing\_\allowbreak{}queue\_\allowbreak{}size\index[cfg]{processing\_queue\_
 protocol\_\allowbreak{}type\index[cfg]{protocol\_type@\code{protocol\_type}} & string & \texttt{SNOOP\_\allowbreak{}MSI} & Type should be written similar to the names in ProtocolType enum in Protocols/Protocols.h \\
 fsm\_\allowbreak{}filename\index[cfg]{fsm\_filename@\code{fsm\_filename}} & string & \texttt{MSI\_\allowbreak{}split\allowbreak{}Bus\_\allowbreak{}snooping} & Name should match the name of the file in Protocols\_FSM directory \\
 perfect\_\allowbreak{}llc\index[cfg]{perfect\_llc@\code{perfect\_llc}} & int & \texttt{0} & 1 = this controller never issues to memory above it (every access hits \\
+writeback\_\allowbreak{}dirty\_\allowbreak{}only\index[cfg]{writeback\_dirty\_only@\code{writeback\_dirty\_only}} & int & \texttt{1} & 1 (default) = write a line back to memory only when it is dirty (a CPU Store \\
 \end{longtable}
 
 \subsection*{\texttt{configuration/CacheControllers/CacheController.csv}}\label{cfg:configuration-cachecontrollers-cachecontroller-csv}

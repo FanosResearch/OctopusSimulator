@@ -1,0 +1,37 @@
+% The mshr demand gate. Core 0 owns 2 MSHR units at the LLC and has three misses (a, b, c) ready
+% at cycle 0; core 1 has one (x) ready at cycle 4. Request-lane slot = 2 cycles; a's data returns
+% at cycle 9. Illustrative timing.
+\begin{tikzpicture}[font=\sffamily\scriptsize, >=Latex, x=7mm, y=1mm]
+  \tikzset{slot/.style={draw=octrule, minimum height=5mm, anchor=west, inner sep=0, font=\sffamily\scriptsize\bfseries, text=white},
+           c0/.style={slot, fill=octteal}, c1/.style={slot, fill=octamber},
+           held/.style={slot, fill=octctl, text=octamber, draw=octamber, densely dashed},
+           unit/.style={slot, fill=octteal!25, text=octink},
+           idle/.style={slot, fill=octpaper, text=octquiet, draw=octquiet, densely dashed},
+           rowl/.style={anchor=east, font=\sffamily\footnotesize\bfseries, align=right}}
+  % axis
+  \foreach \t in {0,...,14} { \draw[octquiet] (\t, 2) -- (\t, 0); \node[below, text=octquiet] at (\t, 0) {\t}; }
+  \draw[octquiet] (0, 2) -- (14, 2);
+  \node[text=octquiet] at (7, -6) {cycle};
+  % request bus
+  \node[rowl] at (-0.3, 38) {request bus};
+  \node[c0, minimum width=14mm] at (0, 38) {C0 a};
+  \node[c0, minimum width=14mm] at (2, 38) {C0 b};
+  \node[c1, minimum width=14mm] at (4, 38) {C1 x};
+  \node[idle, minimum width=14mm] at (6, 38) {idle};
+  \node[idle, minimum width=14mm] at (8, 38) {idle};
+  \node[c0, minimum width=14mm] at (10, 38) {C0 c};
+  % core 0's buffer
+  \node[rowl] at (-0.3, 28) {C0 buffer};
+  \node[held, minimum width=42mm] at (4, 28) {c held: no free unit};
+  % core 0's units at the LLC
+  \node[rowl] at (-0.3, 18) {C0 unit 0};
+  \node[unit, minimum width=63mm] at (0, 18) {miss a};
+  \node[unit, minimum width=28mm] at (10, 18) {miss c};
+  \node[rowl] at (-0.3, 10) {C0 unit 1};
+  \node[unit, minimum width=84mm] at (2, 10) {miss b};
+  % a's fill frees unit 0
+  \draw[->, thick, octred] (9, 15) -- (9, 33);
+  \node[anchor=west, text=octred] at (10.1, 28) {cycle 9: a's data returns, unit 0 frees};
+  \node[anchor=west, text=octquiet, text width=36mm, align=left] at (14.2, 38)
+    {C1 uses the bus while C0 waits; the LLC never refuses a request};
+\end{tikzpicture}

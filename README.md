@@ -17,6 +17,7 @@ Octopus is a cycle-accurate cache system simulator with flexible interconnect mo
 * **[Architecture deep-dive](docs/Architecture.md)** — how the clocked, configurable components fit together, the CSV-FSM coherence engine, a request's end-to-end journey, and how to extend the tool.
 * **[Adding a coherence protocol](docs/AddingAProtocol.md)** — a worked example: implement **MI** (Modified/Invalid) as a CSV finite-state machine with no C++ and no recompile, with the MI-vs-MESI coherence trace.
 * **Monitoring internals:** [Logger](docs/Logger.md) (per-request, per-stage latency + worst-case) · [Debugger](docs/Debugger.md) (filterable component/coherence tracing).
+* **[Partitioning](docs/LLC_Banking_and_Partitioning_Design.md)**: way, page-colour (set), LLC-bank, DRAM-bank, MSHR and write-back buffer partitions with static or Intel CAT style ownership and a page placer; configuration in [`SUPPORTED_CONFIGURATIONS.md`](SUPPORTED_CONFIGURATIONS.md#predictable-caching--real-time-support), the user guide in chapter 13 of the manual.
 * **[Reproducing the results](REPRODUCIBILITY.md)** — from a fresh clone to every figure and table via configuration-only changes; includes the paper artifact map. See also [`sweeps/README.md`](sweeps/README.md).
 * **[Results & figures](results/)** — pre-generated sweep CSVs and the paper figures; [`results/README.md`](results/README.md) explains the layout, columns, and figure-to-paper mapping.
 * **[Publications built on Octopus](PUBLICATIONS.md)** — peer-reviewed works that were evaluated on Octopus or re-implemented in it (continuously updated).
@@ -118,7 +119,7 @@ bash scripts/check_environment.sh
 ```
 
 It prints one line per component and finishes with a short simulation whose result
-is fixed: **15364 requests, worst-case DRAM latency 377 cycles**. The simulator is
+is fixed: **15364 requests, worst-case DRAM latency 116 cycles**. The simulator is
 deterministic and platform-independent, so those numbers are an equality check, not
 a smoke test — a mismatch means a stale build, an edited configuration, or a bug.
 It also catches the one portability trap in the tree: a working copy checked out on
