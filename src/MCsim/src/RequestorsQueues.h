@@ -51,6 +51,7 @@ namespace MCsim
 		unordered_map<unsigned int, bool> resolved;             // reqIDs whose dependency was resolved (never re-promoted)
 		unordered_map<unsigned int, uint64_t> reqAddr;          // reqID -> cache-line address (logger)
 		unordered_map<unsigned int, int> reqKind;               // reqID -> 0 demand, 1 L1 write-back, 2 LLC write-back
+		unordered_map<unsigned int, unsigned int> reqOwner;     // reqID -> the core that issued it
 		void handleOldestEmpty(unsigned int core);              // RR rotation when a core's FoQ group empties
 		void insertByAge(unsigned int core, pair<unsigned int, unsigned int> entry);
 		bool eraseFromOldest(unsigned int core, unsigned int requestID);
@@ -103,6 +104,9 @@ namespace MCsim
 		void dependencyResolved(unsigned int requestID);
 		// CLASP revision (C10/C15): request kind for the WCL logger (0 demand, 1 L1 write-back, 2 LLC write-back)
 		void setRequestKind(unsigned int requestID, int kind);
+		// An L1 write-back that lost its line before reaching the bus (II_a + Own_PutM -> I) carries no data and
+		// is ignored by the LLC: it ends when its own PutM is seen on the bus.
+		void dropStaleWriteBack(unsigned int coreID, unsigned int requestID);
 		// CLASP revision (A3, MC preemption): GRROF priority of a request as (RR rank of the core whose FoQ group
 		// or queue holds it, slot: 0 = FoQ group). Returns false if the request is not tracked (lowest priority).
 		bool getPriority(unsigned int requestID, unsigned int *rank, unsigned int *slot);

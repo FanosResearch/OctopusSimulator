@@ -31,6 +31,7 @@ namespace MCsim
 			void ifOldest_promote(unsigned int coreID, unsigned int requestID);
 			void dependencyResolved(unsigned int requestID);
 			void setRequestKind(unsigned int requestID, int kind);
+			void dropStaleWriteBack(unsigned int coreID, unsigned int requestID);
 			void setLoggerPath(string path);
 
 			enum class Latency_type : int {

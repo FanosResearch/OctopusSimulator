@@ -56,6 +56,7 @@ bool RequestorsQueues::addRequest(unsigned int coreID, unsigned int requestID,un
 		exit(0);
 	}
 	this->reqAddr[requestID] = reqAddr; // CLASP revision: logger
+	this->reqOwner[requestID] = coreID;
 	if (oldest_requestorsQueues[coreID].size() > 0)
 	{
 		younger_requestorsQueues[coreID].push_back(make_pair(requestID,phase));
@@ -141,15 +142,16 @@ int RequestorsQueues::isRequestExist(unsigned int coreID, unsigned int requestID
 	unsigned int foundCore = idxIt->second.first;
 	bool isYounger = idxIt->second.second;
 
-	// Original only searched younger queue of the GIVEN coreID (not foundCore)
-	if (isYounger && foundCore == coreID)
+	// CLASP revision: search the younger queue the index names. The original searched only the younger queue of the
+	// given coreID, so a request held in another core's younger queue could never be removed and stalled that core.
+	if (isYounger)
 	{
-		auto &q = younger_requestorsQueues[coreID];
+		auto &q = younger_requestorsQueues[foundCore];
 		for (unsigned int x = 0; x < q.size(); x++)
 		{
 			if (q[x].first == requestID)
 			{
-				if (core) *core = coreID;
+				if (core) *core = foundCore;
 				if (vector) *vector = 1;
 				return x;
 			}
@@ -239,6 +241,7 @@ void RequestorsQueues::removeRequest(unsigned int coreID, unsigned int requestID
 	resolved.erase(requestID);
 	reqKind.erase(requestID);
 	reqAddr.erase(requestID);
+	reqOwner.erase(requestID);
 
 	if (!vector && oldest_requestorsQueues[core].empty())
 		handleOldestEmpty(core);
@@ -416,6 +419,18 @@ void RequestorsQueues::setRequestKind(unsigned int requestID, int kind)
 	reqKind[requestID] = kind;
 }
 
+void RequestorsQueues::dropStaleWriteBack(unsigned int coreID, unsigned int requestID)
+{
+	bool vector = false;
+	unsigned int core = coreID;
+	int index = isRequestExist(coreID, requestID, &core, &vector);
+	if (index < 0)
+		return; // not tracked (e.g., not an end-to-end configuration)
+	requestorQueue &q = vector ? younger_requestorsQueues[core] : oldest_requestorsQueues[core];
+	q[index].second = 1; // no further stage will report it
+	removeRequest(coreID, requestID);
+}
+
 void RequestorsQueues::handleOldestEmpty(unsigned int core)
 {
 	// RR rotation (moved out of removeRequest): the core leaves the RR queue and re-enters at the tail
@@ -451,17 +466,38 @@ void RequestorsQueues::insertByAge(unsigned int core, pair<unsigned int, unsigne
 			RROrder.push_back(core);
 		return;
 	}
-	if (entry.first < old.back().first)
+	// The group may also hold requests of other cores that inherited this core's priority (promoted entries and
+	// aliases). Only the core's own FoQ request can be displaced; inherited entries stay in the group.
+	int own = -1;
+	for (int i = (int)old.size() - 1; i >= 0; i--)
+	{
+		unsigned int id = old[i].first;
+		auto ow = reqOwner.find(id);
+		if (ow != reqOwner.end() && ow->second == core && !promotedFrom.count(id) && !aliasIn.count(id))
+		{
+			own = i;
+			break;
+		}
+	}
+	if (own < 0)
+	{
+		// No own FoQ request (the group holds only inherited entries): the returning request is the core's FoQ.
+		old.push_back(entry);
+		requestIndex[entry.first] = make_pair(core, false);
+		WCL_logger[entry.first][0] = clock;
+		return;
+	}
+	if (entry.first < old[own].first)
 	{
 		// The returning request is older than the core's current FoQ request: by definition it is the FoQ
 		// request again. The displaced one logs a partial FoQ interval and goes back to the younger queue.
-		pair<unsigned int, unsigned int> prev = old.back();
+		pair<unsigned int, unsigned int> prev = old[own];
 		if (WCL_logger.find(prev.first) != WCL_logger.end())
 		{
 			printLoggerRow(core, prev.first, false);
 			WCL_logger.erase(prev.first);
 		}
-		old.back() = entry;
+		old[own] = entry;
 		requestIndex[entry.first] = make_pair(core, false);
 		WCL_logger[entry.first][0] = clock;
 		entry = prev;

@@ -54,6 +54,12 @@ namespace ns3
         this->readEvent(request_msg, &event_id);
         this->m_fsm->getTransition(cache_line.state, (int)event_id, next_state, actions);
 
+        // CLASP revision: an own PutM that triggers no action (II_a + Own_PutM -> I) is a write-back that lost the line
+        // to another core's GetM before reaching the bus. It carries no data and the LLC ignores it
+        // (PutM_fromNonOwner), so no later stage would ever remove it from the requestors queues.
+        if (event_id == EventId::Own_PutM && actions.empty())
+            RequestorsQueues::getReqQObj()->getRequestorsQueues()->dropStaleWriteBack(this->m_core_id, request_msg.msg_id);
+
         return handleAction(actions, request_msg, cache_line, next_state);
     }
 
