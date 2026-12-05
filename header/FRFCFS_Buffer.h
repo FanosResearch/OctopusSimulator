@@ -49,9 +49,10 @@ namespace ns3
             this->m_max_size = max_size;
         }
 
-        bool pushBack(const TItem &item, FRFCFS_State state = FRFCFS_State::Ready)
+        // force: admit past the size cap (messages queued ahead of a response, f5511c0; bounded by the RX buffers)
+        bool pushBack(const TItem &item, FRFCFS_State state = FRFCFS_State::Ready, bool force = false)
         {
-            if (state != FRFCFS_State::Ready &&
+            if (!force && state != FRFCFS_State::Ready &&
                 this->m_max_size != -1 &&
                 (int)this->m_buffer.size() >= this->m_max_size)
                 return false;

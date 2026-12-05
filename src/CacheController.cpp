@@ -234,6 +234,25 @@ namespace ns3
             // if (buf.pushBack(msg, FRFCFS_State::NonReady))
             //     m_lower_interface->popFrontMessage();
 
+            // Fix (stable f5511c0, #16/#17): the interface alternates between its request and
+            // response RX, so a response could overtake a request or invalidation to its line that
+            // the bus delivered first and that every L1 had already acted on (e.g. an owner's PutM
+            // data reaching the LLC before the GetM that made it the owner; the LLC then parked in
+            // IorS_a). Queue those messages ahead of the response, in bus order, past the cap.
+            if (end_to_end)   // takeRequestsAhead acts only when the peeked message is a response
+            {
+                std::vector<Message> ahead;
+                uint64_t key = getAddressKey(msg.addr);
+                m_lower_interface->takeRequestsAhead([&](const Message &q) { return getAddressKey(q.addr) == key; }, ahead);
+                for (Message &q : ahead)
+                {
+                    if (m_shared_memory_id[0] == 100 && (unsigned int)this->m_core_order != addrMapping(q.addr))
+                        continue;   // another bank's message: dropped, as the intake below does
+                    q.source = Message::Source::LOWER_INTERCONNECT;
+                    buf.pushBack(q, FRFCFS_State::NonReady, /*force=*/true);
+                }
+            }
+
             if (end_to_end)
             {
                 if (m_shared_memory_id[0] == 100)

@@ -12,6 +12,8 @@ using namespace std;
 
 namespace ns3
 {
+    uint64_t BusInterface::s_rx_delivery_seq = 0;
+
     BusInterface::BusInterface(int id, int buffer_max_size) : CommunicationInterface(id)
     {
         m_buffer_selector = -1;
@@ -44,9 +46,15 @@ namespace ns3
     void BusInterface::popFrontMessage()
     {
         if (m_buffer_selector == 0)
+        {
             m_rx_request_buffer.erase(m_rx_request_buffer.begin());
+            m_rx_request_seq.erase(m_rx_request_seq.begin());
+        }
         else if (m_buffer_selector == 1)
+        {
             m_rx_response_buffer.erase(m_rx_response_buffer.begin());
+            m_rx_response_seq.erase(m_rx_response_seq.begin());
+        }
     }
 
     bool BusInterface::pushMessage(Message &msg, uint64_t cycle = 0, MessageType type)
@@ -79,11 +87,13 @@ namespace ns3
             if (msg.isDemandRequest() && (int)m_rx_request_buffer.size() >= m_buffer_max_size)
                 return false;
             m_rx_request_buffer.push_back(msg);
+            m_rx_request_seq.push_back(++s_rx_delivery_seq);
             return true;
         }
         else if (type == MessageType::DATA_RESPONSE)
         {
             m_rx_response_buffer.push_back(msg);
+            m_rx_response_seq.push_back(++s_rx_delivery_seq);
             return true;
         }
 
@@ -100,6 +110,30 @@ namespace ns3
         else if (type == MessageType::DATA_RESPONSE)
             return true;
         return false;
+    }
+
+    void BusInterface::takeAhead(vector<Message> &buf, vector<uint64_t> &seqs, uint64_t before,
+                                 const std::function<bool(const Message &)> &match, vector<std::pair<uint64_t, Message>> &got)
+    {
+        for (size_t i = 0; i < buf.size() && seqs[i] < before;)
+            if (match(buf[i]))
+            {
+                got.emplace_back(seqs[i], buf[i]);
+                buf.erase(buf.begin() + i);
+                seqs.erase(seqs.begin() + i);
+            }
+            else
+                i++;
+    }
+
+    void BusInterface::takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out)
+    {
+        if (m_buffer_selector != 1 || m_rx_response_seq.empty())
+            return;   // the peeked message is a request: the request RX is already in order
+        vector<std::pair<uint64_t, Message>> got;
+        takeAhead(m_rx_request_buffer, m_rx_request_seq, m_rx_response_seq[0], match, got);
+        for (auto &g : got)
+            out.push_back(g.second);
     }
 
     void BusInterface::getCongregatedBuffers(vector<CommunicationInterface *>& interfaces, bool request_buffer, vector<vector<Message>*>* buffers)

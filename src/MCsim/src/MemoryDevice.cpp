@@ -83,7 +83,11 @@ void MemoryDevice::update()
 		if (dataCycles.front() == 0)
 		{
 			dataCycles.erase(dataCycles.begin());
-			memoryController->receiveData(pendingReadData.front());
+			// Fix (stable a31d38a): receiveData() keeps no pointer to the packet generateData()
+			// allocated; free it (it leaked about 100 B per DRAM read)
+			BusPacket *data = pendingReadData.front();
+			memoryController->receiveData(data);
+			delete data;
 			pendingReadData.erase(pendingReadData.begin());
 		}
 	}

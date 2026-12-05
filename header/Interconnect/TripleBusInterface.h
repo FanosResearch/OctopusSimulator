@@ -20,12 +20,15 @@ namespace ns3
     protected:
         vector<Message> m_tx_service_buffer;
         vector<Message> m_rx_service_buffer;
+        vector<uint64_t> m_rx_service_seq;   // bus delivery numbers (stable 7afa265)
+        bool m_service_selected = false;     // the last peek returned the service RX head
 
     public:
         TripleBusInterface(int id, int buffer_max_size);
 
         virtual bool peekMessage(Message *out_msg) override;
         virtual void popFrontMessage() override;
+        virtual void takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out) override;
 
         virtual bool pushMessage(Message &msg, uint64_t cycle, MessageType type = MessageType::REQUEST) override;
         virtual bool pushMessage2RX(Message &msg, MessageType type = MessageType::REQUEST) override;

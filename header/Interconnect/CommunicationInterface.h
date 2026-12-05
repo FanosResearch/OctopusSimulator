@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <vector>
+#include <functional>
 
 enum MessageType
 {
@@ -146,6 +147,14 @@ public:
     // deliverable to EVERY receiver before it is delivered to any. Default =
     // always acceptable (unbounded interconnects have no receive bound).
     virtual bool canAcceptRX(MessageType type = MessageType::REQUEST) { return true; }
+
+    // Per-line delivery order (stable f5511c0, #16/#17). The receiver alternates between its
+    // request and response RX buffers, so a response the bus delivered AFTER a request or
+    // invalidation to the same line could reach the controller first, although every other
+    // snooper already acted on the earlier message. Called after peekMessage returned a
+    // response: removes the matching messages the bus delivered before it, oldest first, for
+    // the controller to queue ahead of the response.
+    virtual void takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out) {}
 
     virtual bool rollback(uint64_t address, uint64_t mask, Message *out_msg) { return false; }
     

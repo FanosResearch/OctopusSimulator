@@ -8,6 +8,8 @@
 
 #include "../../header/Interconnect/TripleBusInterface.h"
 
+#include <algorithm>
+
 namespace ns3
 {
     TripleBusInterface::TripleBusInterface(int id, int buffer_max_size) : BusInterface(id, buffer_max_size)
@@ -16,18 +18,43 @@ namespace ns3
 
     bool TripleBusInterface::peekMessage(Message *out_msg)
     {
-        if (!m_rx_service_buffer.empty())
+        // Fix (stable 7afa265): a back-invalidation (service channel) is handed out only if the
+        // bus delivered it BEFORE the request at the head of the request RX. Unconditional
+        // priority let a controller that was one message behind process the LLC's invalidation
+        // ahead of a GetM that every other snooper had already seen (bus-order violation).
+        // Responses are not ordered against requests here (see takeRequestsAhead).
+        if (!m_rx_service_buffer.empty() &&
+            (m_rx_request_buffer.empty() || m_rx_service_seq[0] < m_rx_request_seq[0]))
         {
             out_msg->copy(m_rx_service_buffer[0]);
+            m_service_selected = true;
             return true;
         }
+        m_service_selected = false;
         return BusInterface::peekMessage(out_msg);
+    }
+
+    void TripleBusInterface::takeRequestsAhead(const std::function<bool(const Message &)> &match, std::vector<Message> &out)
+    {
+        // A service message is handed out only ahead of every queued request: nothing is ahead of it.
+        if (m_service_selected || m_buffer_selector != 1 || m_rx_response_seq.empty())
+            return;
+        vector<std::pair<uint64_t, Message>> got;
+        takeAhead(m_rx_request_buffer, m_rx_request_seq, m_rx_response_seq[0], match, got);
+        takeAhead(m_rx_service_buffer, m_rx_service_seq, m_rx_response_seq[0], match, got);
+        std::sort(got.begin(), got.end(), [](const std::pair<uint64_t, Message> &a, const std::pair<uint64_t, Message> &b) { return a.first < b.first; });
+        for (auto &g : got)
+            out.push_back(g.second);
     }
 
     void TripleBusInterface::popFrontMessage()
     {
-        if (!m_rx_service_buffer.empty())
+        if (m_service_selected)
+        {
             m_rx_service_buffer.erase(m_rx_service_buffer.begin());
+            m_rx_service_seq.erase(m_rx_service_seq.begin());
+            m_service_selected = false;
+        }
         else
             BusInterface::popFrontMessage();
     }
@@ -56,6 +83,7 @@ namespace ns3
 
         // Back-invalidations are service traffic -- ALWAYS accepted, never held.
         m_rx_service_buffer.push_back(msg);
+        m_rx_service_seq.push_back(++s_rx_delivery_seq);
         return true;
     }
 
