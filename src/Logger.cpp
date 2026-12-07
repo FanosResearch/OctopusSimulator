@@ -152,11 +152,72 @@ namespace ns3
         average_latency[core_id] += effective_latency;
         num_request[core_id]++;
 
+        {   // CLASP revision (C10/C15): absolute checkpoints and the LLC record (trailing comma above = column 14)
+            std::vector<uint64_t> *e = log_entries[msg_id];
+            const std::vector<uint64_t> &cache = e[(int)EntryId::CACHE_CHECKPOINT], &resp = e[(int)EntryId::RESP_BUS_CHECKPOINT];
+            report_files[core_id] << getEntry(msg_id, EntryId::CPU_CHECKPOINT, 0) << ","
+                                  << getEntry(msg_id, EntryId::REQ_BUS_CHECKPOINT, 0) << ","
+                                  << getEntry(msg_id, EntryId::CACHE_CHECKPOINT, 1) << ","
+                                  << (resp.empty() ? 0 : resp.back()) << ","
+                                  << getEntry(msg_id, EntryId::CPU_RX_CHECKPOINT, 0) << ","
+                                  << cache.size() << "," << resp.size() << ",";
+            auto it = llc_records.find(msg_id);
+            if (it != llc_records.end())
+            {
+                const LLCRecord &r = it->second;
+                report_files[core_id] << r.arr_cycle << "," << r.arr_state << "," << r.event << "," << (r.stalled ? 1 : 0) << ","
+                                      << r.proc_cycle << "," << r.proc_state << "," << r.src;
+                llc_records.erase(it);
+            }
+            else
+                report_files[core_id] << "0,-,-1,0,0,-,0";
+        }
         report_files[core_id] << endl;
         this->last_checkpoint[core_id] = log_entries[msg_id][(int)EntryId::CPU_RX_CHECKPOINT][0];
 
         delete[] log_entries[msg_id];
         log_entries.erase(msg_id);
+    }
+
+    void Logger::noteLLCReady(uint64_t msg_id, const std::string &state, int event, bool stall)
+    {
+        auto e = log_entries.find(msg_id);
+        if (e == log_entries.end())
+            return;
+        LLCRecord &r = llc_records[msg_id];
+        if (r.arr_state == "-")
+        {
+            r.arr_cycle = core_clk_count[e->second[(int)EntryId::CPU_ID][0]];
+            r.arr_state = state;
+            r.event = event;
+        }
+        if (stall)
+            r.stalled = true;
+    }
+
+    void Logger::noteLLCProcess(uint64_t msg_id, const std::string &state, int event)
+    {
+        auto e = log_entries.find(msg_id);
+        if (e == log_entries.end())
+            return;
+        LLCRecord &r = llc_records[msg_id];
+        if (r.proc_state != "-")
+            return; // first processing only
+        r.proc_cycle = core_clk_count[e->second[(int)EntryId::CPU_ID][0]];
+        r.proc_state = state;
+        if (r.arr_state == "-")
+        {   // processed without a prior readiness check
+            r.arr_cycle = r.proc_cycle;
+            r.arr_state = state;
+        }
+        r.event = event;
+    }
+
+    void Logger::noteLLCSource(uint64_t msg_id, int src_bit)
+    {
+        if (log_entries.find(msg_id) == log_entries.end())
+            return;
+        llc_records[msg_id].src |= src_bit;
     }
 
     void Logger::registerReportPath(string file_path)
@@ -173,7 +234,9 @@ namespace ns3
             this->report_files[core_id] << "CPU Latency,L1 Stall Latency,Requst Bus Latency,";
             this->report_files[core_id] << "L2 Stall Latency,L2 Access Latency,";
             this->report_files[core_id] << "Response Bus Latency,L2-DRAM Bus Latency,DRAM latency,";
-            this->report_files[core_id] << "Total Latency,Effective Latency" << endl;
+            this->report_files[core_id] << "Total Latency,Effective Latency,";
+            this->report_files[core_id] << "Issue,ReqBusAbs,LLCProcAbs,RespLastAbs,RxAbs,nCache,nResp,"
+                                           "LLCArr,LLCArrState,Event,Stalled,LLCProc,LLCProcState,Src" << endl;
         }
     }
 

@@ -308,6 +308,8 @@ namespace ns3
             {
                 if (msg->data != NULL)
                 {
+                    if (m_shared_memory_id[0] == 100) // LLC: fill data from below (CLASP type log)
+                        Logger::getLogger()->noteLLCSource(pending_messages.front().msg_id, 4);
                     pending_messages.front().complementary_value = msg->complementary_value;
                     pending_messages.front().to = msg->to;
                     pending_messages.front().copy(msg->data);
@@ -334,6 +336,7 @@ namespace ns3
                     if (m_data_access_buffer[i].addr == msg->addr && m_data_access_buffer[i].complementary_value == 2)
                     {
                         msg->copy(m_data_access_buffer[i].data);
+                        if (m_shared_memory_id[0] == 100) Logger::getLogger()->noteLLCSource(msg->msg_id, 2); // CLASP type log: pending write-back
                         if (!m_lower_interface->pushMessage(*msg, this->m_cache_cycle, MessageType::DATA_RESPONSE))
                         {
                             cout << "CacheController,removePendingAndRespond2: Cannot insert the Msg into lower interface." << endl;
@@ -349,7 +352,10 @@ namespace ns3
                 GenericCacheLine cache_line;
                 m_data_handler->readCacheLine(msg->addr, &cache_line);
                 msg->copy(cache_line.m_data);
+                if (m_shared_memory_id[0] == 100) Logger::getLogger()->noteLLCSource(msg->msg_id, 1); // CLASP type log: data array
             }
+            else if (m_shared_memory_id[0] == 100)
+                Logger::getLogger()->noteLLCSource(msg->msg_id, 4); // CLASP type log: data carried in
             if (!m_lower_interface->pushMessage(*msg, this->m_cache_cycle, MessageType::DATA_RESPONSE))
             {
                 cout << "CacheController,removePendingAndRespond3: Cannot insert the Msg into lower interface." << endl;

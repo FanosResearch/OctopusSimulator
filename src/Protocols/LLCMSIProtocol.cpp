@@ -8,6 +8,7 @@
 
 #include "../../header/Protocols/LLCMSIProtocol.h"
 #include "../../header/RequestorsQueues.h"
+#include "../../header/Logger.h"
 #include <iostream>
 #include <string>
 
@@ -43,6 +44,14 @@ namespace ns3
         m_data_handler->readLineBits(msg.addr, &cache_line);
         this->readEvent((Message&)msg, cache_line, &event_id);
 
+        // CLASP revision (C10/C15): record how the LLC sees a demand request (logging only)
+        const bool demand = msg.data == NULL && msg.source == Message::Source::LOWER_INTERCONNECT &&
+                            (msg.complementary_value == MSIProtocol::REQUEST_TYPE_GETS ||
+                             msg.complementary_value == MSIProtocol::REQUEST_TYPE_GETM);
+        if (demand)
+            Logger::getLogger()->noteLLCReady(msg.msg_id, this->m_fsm->getStateName(cache_line.state), (int)event_id,
+                                              this->m_fsm->isStall(cache_line.state, (int)event_id));
+
         if (msg.data != NULL)
             return FRFCFS_State::Ready;
         else if (this->m_fsm->isStall(cache_line.state, (int)event_id))
@@ -64,6 +73,11 @@ namespace ns3
 
         this->readEvent(request_msg, cache_line, &event_id);
         this->m_fsm->getTransition(cache_line.state, (int)event_id, next_state, actions);
+
+        // CLASP revision (C10/C15): logging only
+        if (request_msg.data == NULL && request_msg.source == Message::Source::LOWER_INTERCONNECT &&
+            (event_id == EventId::GetS || event_id == EventId::GetM))
+            Logger::getLogger()->noteLLCProcess(request_msg.msg_id, this->m_fsm->getStateName(cache_line.state), (int)event_id);
 
         int m_state = (fsm_type.find("MESI") != std::string::npos)
                         ? this->m_fsm->getState(string("EorM"))

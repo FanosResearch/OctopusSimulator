@@ -63,6 +63,20 @@ namespace ns3
 
         std::map<uint64_t, uint64_t> last_checkpoint;   //This value is used to caculate the contribution of each request to the total program time
 
+        // CLASP revision (C10/C15): how the LLC served each logged demand request. Logging only.
+        struct LLCRecord
+        {
+            uint64_t arr_cycle = 0;      // first time the LLC bank evaluated the request (queue entry)
+            uint64_t proc_cycle = 0;     // the LLC bank processed it (transition taken)
+            std::string arr_state = "-"; // LLC line state at arrival
+            std::string proc_state = "-";// LLC line state when processed
+            int event = -1;              // 0 = GetS, 1 = GetM
+            bool stalled = false;        // was NonReady (FSM Stall) at least once
+            int src = 0;                 // bit 0: LLC data array read; bit 1: forwarded from a pending write-back;
+                                         // bit 2: data carried in from below (DRAM fill)
+        };
+        std::map<uint64_t, LLCRecord> llc_records;
+
         std::string report_file_path;
         static Logger *_logger;
 
@@ -83,6 +97,9 @@ namespace ns3
         void registerReportPath(std::string file_path);
         void traceEnd(uint64_t core_id);
         void setClkCount(uint64_t core_id, uint64_t clk);
+        void noteLLCReady(uint64_t msg_id, const std::string &state, int event, bool stall);
+        void noteLLCProcess(uint64_t msg_id, const std::string &state, int event);
+        void noteLLCSource(uint64_t msg_id, int src_bit);
 
         static Logger *getLogger()
         {

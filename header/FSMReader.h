@@ -34,6 +34,7 @@ namespace ns3
         FSMReader(const std::string &fsmPath);
 
         int getState(const std::string &state_name);
+        std::string getStateName(int state) const; // read-only (CLASP type log)
         bool isValidState(int state);
         bool isHit(int state, int Event);
         bool isStall(int state, int Event);
@@ -73,6 +74,7 @@ namespace ns3
         std::map<std::string, int> m_eventIds;
         std::map<std::string, int> m_actionIds;
         std::map<std::string, int> m_stateIds;
+        std::vector<std::string> m_stateNames; // id -> name, frozen after parsing (getState() may add aliases)
         std::vector<FSMState> m_states;
 
         void parseFile(std::ifstream &file, std::map<std::string, int> &ids);

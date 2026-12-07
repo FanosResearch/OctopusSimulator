@@ -34,6 +34,13 @@ namespace ns3
                 this->parseFile(fsmFile, this->m_states);
         }
         fsmFile.close();
+
+        for (const auto &kv : m_stateIds)
+        {
+            if (kv.second < 0) continue;
+            if ((int)m_stateNames.size() <= kv.second) m_stateNames.resize(kv.second + 1);
+            m_stateNames[kv.second] = kv.first;
+        }
     }
 
     void FSMReader::parseFile(ifstream &file, map<string, int> &ids)
@@ -63,6 +70,13 @@ namespace ns3
     int FSMReader::getState(const std::string &state_name)
     {
         return m_stateIds[state_name];
+    }
+
+    std::string FSMReader::getStateName(int state) const
+    {
+        if (state >= 0 && state < (int)m_stateNames.size() && !m_stateNames[state].empty())
+            return m_stateNames[state];
+        return std::to_string(state);
     }
 
     void FSMReader::getTransition(int current_state, int event, int& out_next_state, std::vector<int>& out_actions)
